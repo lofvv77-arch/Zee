@@ -1,0 +1,2865 @@
+--[[ Auxila | no login step, skeleton loader, rage tools | nothing autosaves/autoloads: every execute starts fresh (internal object/folder names still say Zenware - cosmetic only, not worth the risk of renaming) ]]
+local _Z = {}
+ _Z.Players = game:GetService("Players")
+ _Z.RunService = game:GetService("RunService")
+ _Z.UIS = game:GetService("UserInputService")
+ _Z.Workspace = game:GetService("Workspace")
+ _Z.HttpService = game:GetService("HttpService")
+ _Z.Stats = game:GetService("Stats")
+ _Z.TweenService = game:GetService("TweenService")
+ _Z.SoundService = game:GetService("SoundService")
+ _Z.ContentProvider = game:GetService("ContentProvider")
+
+ _Z.env = (type(getgenv) == "function" and getgenv()) or _G
+if _Z.env.ZenwareUnload then pcall(_Z.env.ZenwareUnload) end
+
+ _Z.lp = _Z.Players.LocalPlayer
+ 
+pcall(function() _Z.VIM = game:GetService("VirtualInputManager") end)
+function  _Z.cam() return _Z.Workspace.CurrentCamera end
+
+local killed, conns = false, {}
+function  _Z.track(c) conns[#conns + 1] = c return c end
+
+ _Z.CONST = {
+	-- used only by Auto Prediction: a generic guess since this script can't know any specific game's real bullet speed
+	AUTO_PROJECTILE_SPEED = 800,
+	OWNER_NAMES = { "asherzx1lol" }, -- lowercase Roblox usernames that get the OWNER tag
+	FOLDER = "ZenwareV4",
+	-- paste a direct .mp3/.ogg/.wav link or a "rbxassetid://<id>" to replace the built-in chimes; leave empty for built-in
+	SOUND_URL = "",
+	SOUND_ID = "",
+	BUILTIN_SOUNDS = { "rbxasset://sounds/electronicpingshort.wav", "rbxasset://sounds/button.wav", "rbxasset://sounds/switch.wav" },
+}
+ _Z.isOwner = false
+for _, n in ipairs(_Z.CONST.OWNER_NAMES) do
+	if _Z.lp.Name:lower() == n then _Z.isOwner = true end
+end
+ _Z.rgb = Color3.fromRGB
+local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
+local ES, ED = Enum.EasingStyle, Enum.EasingDirection
+local FB, FM = Enum.Font.GothamBold, Enum.Font.GothamMedium
+
+----------------------------------------------------------------
+-- Themes
+----------------------------------------------------------------
+ _Z.THEMES = {
+	Amethyst = { a = _Z.rgb(9, 6, 18), b = _Z.rgb(46, 26, 88), accent = _Z.rgb(158, 118, 255), accent2 = _Z.rgb(214, 190, 255) },
+	Crimson = { a = _Z.rgb(15, 5, 8), b = _Z.rgb(74, 16, 30), accent = _Z.rgb(255, 84, 108), accent2 = _Z.rgb(255, 160, 172) },
+	Ocean = { a = _Z.rgb(4, 10, 20), b = _Z.rgb(10, 52, 92), accent = _Z.rgb(70, 176, 255), accent2 = _Z.rgb(154, 218, 255) },
+	Emerald = { a = _Z.rgb(4, 14, 11), b = _Z.rgb(10, 66, 46), accent = _Z.rgb(54, 214, 156), accent2 = _Z.rgb(138, 242, 206) },
+	Rose = { a = _Z.rgb(17, 6, 13), b = _Z.rgb(82, 22, 56), accent = _Z.rgb(255, 114, 194), accent2 = _Z.rgb(255, 180, 226) },
+	Sunset = { a = _Z.rgb(17, 9, 6), b = _Z.rgb(86, 36, 14), accent = _Z.rgb(255, 156, 66), accent2 = _Z.rgb(255, 208, 130) },
+	Aqua = { a = _Z.rgb(3, 13, 16), b = _Z.rgb(8, 62, 74), accent = _Z.rgb(40, 214, 224), accent2 = _Z.rgb(150, 244, 248) },
+	Gold = { a = _Z.rgb(14, 11, 4), b = _Z.rgb(70, 54, 12), accent = _Z.rgb(244, 196, 64), accent2 = _Z.rgb(255, 228, 140) },
+	Midnight = { a = _Z.rgb(4, 5, 12), b = _Z.rgb(26, 32, 70), accent = _Z.rgb(112, 124, 240), accent2 = _Z.rgb(176, 186, 255) },
+	Onyx = { a = _Z.rgb(5, 5, 6), b = _Z.rgb(30, 30, 35), accent = _Z.rgb(200, 202, 218), accent2 = _Z.rgb(238, 240, 250) },
+}
+ _Z.THEME_NAMES = { "Amethyst", "Crimson", "Ocean", "Emerald", "Rose", "Sunset", "Aqua", "Gold", "Midnight", "Onyx" }
+function  _Z.derive(d)
+	local base, ac = d.a, d.accent
+	local lum = ac.R * 0.299 + ac.G * 0.587 + ac.B * 0.114
+	return {
+		a = d.a, b = d.b, accent = ac, accent2 = d.accent2,
+		top = base:Lerp(BLACK, 0.2), card = base:Lerp(ac, 0.09), ctrl = base:Lerp(ac, 0.17), ctrlHi = base:Lerp(ac, 0.30),
+		line = base:Lerp(ac, 0.34), rimTop = d.b:Lerp(d.accent2, 0.5), rimBot = base:Lerp(ac, 0.2),
+		text = _Z.rgb(242, 242, 248), muted = _Z.rgb(150, 150, 168):Lerp(ac, 0.3),
+		good = _Z.rgb(74, 222, 128), bad = _Z.rgb(248, 113, 113), warn = _Z.rgb(250, 190, 80),
+		white = WHITE, ink = _Z.rgb(10, 10, 14), onAccent = lum > 0.62 and _Z.rgb(14, 14, 20) or WHITE,
+	}
+end
+function  _Z.hex(c) return string.format("#%02x%02x%02x", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5)) end
+
+----------------------------------------------------------------
+-- State - on purpose, nothing is bound and nothing is enabled by default
+----------------------------------------------------------------
+ _Z.BODY_PARTS = { "Head", "HumanoidRootPart", "UpperTorso", "LowerTorso", "Torso", "LeftUpperArm", "RightUpperArm",
+	"LeftUpperLeg", "RightUpperLeg", "Left Arm", "Right Arm", "Left Leg", "Right Leg", "Closest" }
+ _Z.TOAST_POS = { "Top Right", "Top Left", "Top Center", "Bottom Right", "Bottom Left", "Bottom Center" }
+ _Z.GUN_PRESETS = { "Custom", "Pistol", "SMG", "Rifle", "Shotgun", "Sniper" }
+-- radius-only presets: a generic script has no reliable way to detect which tool/weapon is equipped
+-- across arbitrary games, so these just set a sensible Silent FOV radius for that weapon's typical range.
+_Z.GUN_PRESET_RADIUS = { Pistol = 90, SMG = 120, Rifle = 160, Shotgun = 60, Sniper = 260 }
+ _Z.KN = { OFF = "Off", SKIP = "Skip knife holders", PAUSE = "Pause if I hold knife" }
+_Z.KN.LIST = { _Z.KN.OFF, _Z.KN.SKIP, _Z.KN.PAUSE }
+ _Z.BOX_STYLES = { "Off", "Full", "Corner" }
+ _Z.TRACER_FROM = { "Bottom", "Center", "Mouse" }
+
+ _Z.TRIG = {
+	PARTS = { "Any Part", "Head", "Torso", "UpperTorso", "LowerTorso", "HumanoidRootPart",
+		"Arms (both)", "Left Arm", "LeftUpperArm", "LeftLowerArm", "LeftHand", "Right Arm", "RightUpperArm", "RightLowerArm", "RightHand",
+		"Legs (both)", "Left Leg", "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "Right Leg", "RightUpperLeg", "RightLowerLeg", "RightFoot",
+		"Limbs (all)" },
+	GROUPS = {},
+}
+do
+	local function set(...) local t = {} for _, n in ipairs({ ... }) do t[n] = true end return t end
+	local function union(...) local t = {} for _, g in ipairs({ ... }) do for k in pairs(g) do t[k] = true end end return t end
+	local G = _Z.TRIG.GROUPS
+	G["Head"] = set("Head")
+	G["Torso"] = set("UpperTorso", "LowerTorso", "Torso")
+	G["UpperTorso"] = set("UpperTorso", "Torso")
+	G["LowerTorso"] = set("LowerTorso", "Torso")
+	G["HumanoidRootPart"] = set("HumanoidRootPart")
+	G["Left Arm"] = set("LeftUpperArm", "LeftLowerArm", "LeftHand", "Left Arm")
+	G["Right Arm"] = set("RightUpperArm", "RightLowerArm", "RightHand", "Right Arm")
+	G["Left Leg"] = set("LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "Left Leg")
+	G["Right Leg"] = set("RightUpperLeg", "RightLowerLeg", "RightFoot", "Right Leg")
+	for _, side in ipairs({ "Left", "Right" }) do
+		for _, seg in ipairs({ "UpperArm", "LowerArm", "Hand" }) do G[side .. seg] = set(side .. seg, side .. " Arm") end
+		for _, seg in ipairs({ "UpperLeg", "LowerLeg", "Foot" }) do G[side .. seg] = set(side .. seg, side .. " Leg") end
+	end
+	G["Arms (both)"] = union(G["Left Arm"], G["Right Arm"])
+	G["Legs (both)"] = union(G["Left Leg"], G["Right Leg"])
+	G["Limbs (all)"] = union(G["Arms (both)"], G["Legs (both)"])
+end
+function _Z.TRIG.match(sel, partName)
+	if sel == "Any Part" then return true end
+	local g = _Z.TRIG.GROUPS[sel]
+	if g then return g[partName] == true end
+	return partName == sel
+end
+ _Z.HBE_PARTS = { "Auto" }
+for _, n in ipairs(_Z.TRIG.PARTS) do if n ~= "Any Part" then _Z.HBE_PARTS[#_Z.HBE_PARTS + 1] = n end end
+
+ _Z.DEFAULTS = {
+	-- Aimlock: enabled is OFF and no key is bound; you arm it yourself from the menu
+	aimEnabled = false, aimBind = false, aimMode = "Toggle", aimPart = "Head", aimType = "Camera", aimSticky = true,
+	aimDistance = 350, aimFovOnly = false, aimWallCheck = false, aimHitChance = 100,
+	aimPredict = false, aimAutoPredict = false, aimPredictX = 0.135, aimPredictY = 0.135, aimPredictZ = 0.135,
+	aimCamSmoothX = 0.30, aimCamSmoothY = 0.30, aimMouseSmoothX = 0.30, aimMouseSmoothY = 0.30, aimMouseSens = 1,
+	fovSpin = false, fovConstrain = false,
+	-- Silent Aim: separate FOV/part/sticky from the Aimbot above, and no camera movement at all
+	saOn = false, saBind = false, saSticky = true, saSpoofMouse = false, saPart = "Head", saHitChance = 100,
+	saFovOnly = true, saFovRadius = 140, saGunPreset = "Custom", saFovSpin = false, saFovConstrain = false,
+	teamCheck = false, ignoreFriends = true, knockCheck = true, knockStates = false,
+	trigOn = false, trigBind = false, trigHold = false, trigPart = "Any Part", trigDist = 350, trigDelay = 0, trigRate = 16,
+	trigWallCheck = true, trigTeamCheck = false, trigKnifeMode = "Off", trigFFCheck = false, trigDownCheck = false,
+	hbeOn = false, hbePart = "Auto", hbeSize = 8, hbeTransp = 0.6, hbeDist = 400, hbeOutline = true, hbeTint = false, hbeColor = { 255, 85, 95 },
+	fovOn = false, fovRadius = 110, fovColor = { 255, 255, 255 }, fovTbColor = true,
+	espOn = false, espBind = false, espBoxStyle = "Full", espFill = false, espFillAlpha = 0.12, espName = true, espDist = true,
+	espHealth = true, espHpText = false, espTool = false, espSkeleton = false, espTracer = false, espTracerFrom = "Bottom",
+	espChams = false, espTeamColor = false, espTeamCheck = false, espMaxDist = 1500, espTextSize = 13,
+	espBoxColor = { 255, 85, 95 }, espNameColor = { 255, 255, 255 }, espDistColor = { 175, 195, 235 }, espTracerColor = { 255, 255, 255 },
+	espSkelColor = { 255, 255, 255 }, espChamFill = { 255, 85, 95 }, espChamOutline = { 255, 255, 255 },
+	-- the menu-open key is the one exception: with no key bound at all you could never reach the menu again after closing it
+	menuBind = "Key:F3", lockUi = false, layout = "Landscape", uiScale = 1, theme = "Onyx", hud = false, chip = true,
+	toasts = true, toastPos = "Top Right", toastDur = 3, toastMax = 5, sfxOn = true,
+	wsOn = false, wsMode = "Toggle", wsBind = false, wsValue = 50,
+	jpOn = false, jpMode = "Toggle", jpBind = false, jpValue = 80, afkOn = false,
+	flyOn = false, flyMode = "Toggle", flyBind = false, flySpeed = 60,
+	orbitOn = false, orbitMode = "Toggle", orbitBind = false, orbitRadius = 12, orbitSpeed = 2, orbitHeight = 3, orbitDist = 500, orbitFovOnly = false, orbitPart = "HumanoidRootPart",
+	btpOn = false, btpBind = false, btpTime = 140, btpOffset = 6, btpFovOnly = false, btpPart = "HumanoidRootPart", -- Bullet TP has no range cap: it works on the closest valid target in any range
+	whitelist = {},
+}
+ _Z.RANGE = {
+	aimDistance = { 20, 2000 }, aimHitChance = { 1, 100 }, aimPredictX = { 0, 1 }, aimPredictY = { 0, 1 }, aimPredictZ = { 0, 1 },
+	aimCamSmoothX = { 0, 1 }, aimCamSmoothY = { 0, 1 }, aimMouseSmoothX = { 0, 1 }, aimMouseSmoothY = { 0, 1 }, aimMouseSens = { 0.1, 4 },
+	saFovRadius = { 20, 600 }, saHitChance = { 1, 100 },
+	trigDist = { 10, 1500 }, trigDelay = { 0, 300 }, trigRate = { 1, 500 },
+	hbeSize = { 2, 40 }, hbeTransp = { 0, 1 }, hbeDist = { 50, 1500 },
+	fovRadius = { 20, 600 }, espMaxDist = { 100, 3000 }, espFillAlpha = { 0, 1 }, espTextSize = { 10, 20 },
+	wsValue = { 16, 300 }, jpValue = { 50, 500 }, uiScale = { 0.6, 1.2 }, toastDur = { 1, 8 }, toastMax = { 1, 8 },
+	flySpeed = { 10, 500 }, orbitRadius = { 3, 60 }, orbitSpeed = { 0.2, 12 }, orbitHeight = { -10, 30 }, orbitDist = { 20, 2000 },
+	btpTime = { 40, 600 }, btpOffset = { 2, 30 },
+}
+ _Z.LAY = { Landscape = { w = 820, h = 500 }, Portrait = { w = 430, h = 700 } }
+function  _Z.inList(list, v) for _, x in ipairs(list) do if x == v then return true end end return false end
+
+ _Z.S = {}
+for k, v in pairs(_Z.DEFAULTS) do
+	if type(v) == "table" then
+		local c = {}
+		for a, b in pairs(v) do c[a] = b end
+		_Z.S[k] = c
+	else
+		_Z.S[k] = v
+	end
+end
+function  _Z.col(t) return Color3.fromRGB(t[1], t[2], t[3]) end
+function  _Z.tcol(c) return { math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5) } end
+
+----------------------------------------------------------------
+-- Config files - manual profiles only. Nothing auto-saves or auto-loads: every
+-- execute starts from these defaults, and a run that's closed and started again
+-- never carries over state you didn't explicitly save to a named profile.
+----------------------------------------------------------------
+local FOLDER = _Z.CONST.FOLDER
+ _Z.hasFS = type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
+function  _Z.ensureFolder()
+	if type(isfolder) == "function" and type(makefolder) == "function" then
+		pcall(function() if not isfolder(FOLDER) then makefolder(FOLDER) end end)
+	end
+end
+function  _Z.cfgPath(n) return FOLDER .. "/" .. n .. ".json" end
+function  _Z.sanitize(n)
+	local s = tostring(n or ""):gsub("[^%w _%-]", "")
+	s = s:match("^%s*(.-)%s*$") or ""
+	return s:sub(1, 32)
+end
+function  _Z.snapshot()
+	local out = {}
+	for k, v in pairs(_Z.S) do if k ~= "whitelist" then out[k] = v end end
+	local wl = {}
+	for id in pairs(_Z.S.whitelist) do wl[#wl + 1] = id end
+	table.sort(wl)
+	out.whitelist = wl
+	return out
+end
+function  _Z.applyCfg(t)
+	for k, def in pairs(_Z.DEFAULTS) do
+		local v = t[k]
+		if k == "whitelist" then
+			_Z.S.whitelist = {}
+			if type(v) == "table" then for _, id in ipairs(v) do _Z.S.whitelist[tostring(id)] = true end end
+		elseif k == "aimBind" or k == "trigBind" or k == "espBind" or k == "wsBind" or k == "jpBind" or k == "flyBind" or k == "orbitBind" or k == "btpBind" then
+			_Z.S[k] = (type(v) == "string" and v) or false
+		elseif type(v) == type(def) then
+			if type(def) == "table" then
+				if #v >= 3 and tonumber(v[1]) and tonumber(v[2]) and tonumber(v[3]) then
+					_Z.S[k] = { math.clamp(v[1], 0, 255), math.clamp(v[2], 0, 255), math.clamp(v[3], 0, 255) }
+				end
+			elseif type(def) == "number" then
+				local r = _Z.RANGE[k]
+				_Z.S[k] = r and math.clamp(v, r[1], r[2]) or v
+			else
+				_Z.S[k] = v
+			end
+		end
+	end
+	if not _Z.inList(_Z.BODY_PARTS, _Z.S.aimPart) then _Z.S.aimPart = "Head" end
+	if not _Z.inList(_Z.BODY_PARTS, _Z.S.saPart) then _Z.S.saPart = "Head" end
+	if _Z.S.aimType ~= "Camera" and _Z.S.aimType ~= "Mouse" then _Z.S.aimType = "Camera" end
+	if not _Z.inList(_Z.GUN_PRESETS, _Z.S.saGunPreset) then _Z.S.saGunPreset = "Custom" end
+	if not _Z.inList(_Z.BODY_PARTS, _Z.S.orbitPart) then _Z.S.orbitPart = "HumanoidRootPart" end
+	if not _Z.inList(_Z.BODY_PARTS, _Z.S.btpPart) then _Z.S.btpPart = "HumanoidRootPart" end
+	if _Z.S.trigPart == "Closest" then _Z.S.trigPart = "Any Part" end
+	if not _Z.inList(_Z.TRIG.PARTS, _Z.S.trigPart) then _Z.S.trigPart = "Any Part" end
+	if not _Z.inList(_Z.HBE_PARTS, _Z.S.hbePart) then _Z.S.hbePart = "Auto" end
+	if not _Z.inList(_Z.BOX_STYLES, _Z.S.espBoxStyle) then _Z.S.espBoxStyle = "Full" end
+	if not _Z.inList(_Z.TRACER_FROM, _Z.S.espTracerFrom) then _Z.S.espTracerFrom = "Bottom" end
+	if not _Z.inList(_Z.TOAST_POS, _Z.S.toastPos) then _Z.S.toastPos = "Top Right" end
+	for _, mk in ipairs({ "aimMode", "wsMode", "jpMode", "flyMode", "orbitMode" }) do
+		if _Z.S[mk] ~= "Toggle" and _Z.S[mk] ~= "Hold" then _Z.S[mk] = "Toggle" end
+	end
+	if _Z.S.layout ~= "Landscape" and _Z.S.layout ~= "Portrait" then _Z.S.layout = "Landscape" end
+	if not _Z.THEMES[_Z.S.theme] then _Z.S.theme = "Onyx" end
+	if not _Z.inList(_Z.KN.LIST, _Z.S.trigKnifeMode) then _Z.S.trigKnifeMode = _Z.KN.OFF end
+	if type(_Z.S.menuBind) ~= "string" then _Z.S.menuBind = "Key:F3" end
+end
+function  _Z.listCfgs()
+	local names = {}
+	if type(listfiles) == "function" then
+		_Z.ensureFolder()
+		local ok, files = pcall(listfiles, FOLDER)
+		if ok and type(files) == "table" then
+			for _, f in ipairs(files) do
+				local n = tostring(f):match("([^/\\]+)%.json$")
+				if n then names[#names + 1] = n end
+			end
+		end
+	end
+	table.sort(names, function(a, b) return a:lower() < b:lower() end)
+	return names
+end
+
+----------------------------------------------------------------
+-- Targeting helpers
+----------------------------------------------------------------
+ _Z.friendCache = {}
+function  _Z.queryFriend(p)
+	if p == _Z.lp or _Z.friendCache[p.UserId] ~= nil then return end
+	_Z.friendCache[p.UserId] = false
+	task.spawn(function()
+		local ok, r = pcall(_Z.lp.IsFriendsWith, _Z.lp, p.UserId)
+		if ok then _Z.friendCache[p.UserId] = (r == true) end
+	end)
+end
+function  _Z.isWhitelisted(p) return p ~= nil and _Z.S.whitelist[tostring(p.UserId)] == true end
+function  _Z.aliveChar(ch)
+	if not ch or not ch.Parent then return false end
+	local h = ch:FindFirstChildOfClass("Humanoid")
+	return h ~= nil and ch:FindFirstChild("HumanoidRootPart") ~= nil and h.Health > 0
+end
+
+ 
+do
+	local KNOCK_NAMES = {}
+	for _, n in ipairs({ "ko", "knocked", "knockedout", "knockout", "downed", "isdown", "isdowned", "isknocked", "ragdolled", "incapacitated" }) do
+		KNOCK_NAMES[n] = true
+	end
+	local KNOCK_STATES = {}
+	for _, n in ipairs({ "Ragdoll", "FallingDown", "PlatformStanding" }) do
+		local ok, v = pcall(function() return Enum.HumanoidStateType[n] end)
+		if ok and v then KNOCK_STATES[v] = true end
+	end
+	local cache = setmetatable({}, { __mode = "k" })
+	local function flagged(name) return KNOCK_NAMES[(tostring(name):lower():gsub("[^%w]", ""))] == true end
+	local function scanValues(parent)
+		for _, o in ipairs(parent:GetChildren()) do
+			if o:IsA("BoolValue") and o.Value and flagged(o.Name) then return true end
+		end
+		return false
+	end
+	local function scanAttrs(inst)
+		for k, v in pairs(inst:GetAttributes()) do
+			if v == true and flagged(k) then return true end
+		end
+		return false
+	end
+	_Z.isKnocked = function(ch, withStates)
+		if not ch then return false end
+		local now = os.clock()
+		local c = cache[ch]
+		if c and c.s == withStates and now - c.t < 0.1 then return c.v end
+		local hum = ch:FindFirstChildOfClass("Humanoid")
+		local v = false
+		if withStates and hum and (hum.PlatformStand or KNOCK_STATES[hum:GetState()]) then v = true end
+		if not v then v = scanAttrs(ch) end
+		if not v and hum then v = scanAttrs(hum) end
+		if not v then v = scanValues(ch) end
+		if not v then
+			local be = ch:FindFirstChild("BodyEffects")
+			if be then v = scanValues(be) end
+		end
+		cache[ch] = { t = now, v = v, s = withStates }
+		return v
+	end
+end
+function  _Z.validTarget(p)
+	if not p or p == _Z.lp then return false end
+	if _Z.isWhitelisted(p) then return false end
+	if _Z.S.ignoreFriends and _Z.friendCache[p.UserId] then return false end
+	if _Z.S.teamCheck and p.Team ~= nil and p.Team == _Z.lp.Team then return false end
+	if not _Z.aliveChar(p.Character) then return false end
+	if _Z.S.knockCheck and _Z.isKnocked(p.Character, _Z.S.knockStates) then return false end
+	return true
+end
+
+ _Z.ALIAS = {
+	UpperTorso = { "UpperTorso", "Torso" }, LowerTorso = { "LowerTorso", "Torso" }, Torso = { "Torso", "UpperTorso" },
+	LeftUpperArm = { "LeftUpperArm", "Left Arm" }, RightUpperArm = { "RightUpperArm", "Right Arm" },
+	LeftUpperLeg = { "LeftUpperLeg", "Left Leg" }, RightUpperLeg = { "RightUpperLeg", "Right Leg" },
+	["Left Arm"] = { "Left Arm", "LeftUpperArm" }, ["Right Arm"] = { "Right Arm", "RightUpperArm" },
+	["Left Leg"] = { "Left Leg", "LeftUpperLeg" }, ["Right Leg"] = { "Right Leg", "RightUpperLeg" },
+}
+function  _Z.partFor(char, name, ref)
+	if name == "Closest" then
+		local c = _Z.cam()
+		local best, bd = nil, math.huge
+		for _, p in ipairs(char:GetChildren()) do
+			if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then
+				local sp, on = c:WorldToViewportPoint(p.Position)
+				if on and sp.Z > 0 then
+					local d = (Vector2.new(sp.X, sp.Y) - ref).Magnitude
+					if d < bd then bd, best = d, p end
+				end
+			end
+		end
+		return best or char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
+	end
+	for _, n in ipairs(_Z.ALIAS[name] or { name }) do
+		local f = char:FindFirstChild(n)
+		if f and f:IsA("BasePart") then return f end
+	end
+	return char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
+end
+function  _Z.visibleFromCam(part, char)
+	local c = _Z.cam()
+	local rp = RaycastParams.new()
+	rp.FilterType = Enum.RaycastFilterType.Exclude
+	rp.FilterDescendantsInstances = { _Z.lp.Character }
+	local res = _Z.Workspace:Raycast(c.CFrame.Position, part.Position - c.CFrame.Position, rp)
+	return res == nil or res.Instance:IsDescendantOf(char)
+end
+function  _Z.localRoot() return _Z.lp.Character and _Z.lp.Character:FindFirstChild("HumanoidRootPart") end
+function  _Z.acquireFor(distKey, fovOnlyKey, partKey)
+	local lr = _Z.localRoot()
+	if not lr then return nil end
+	local c, m = _Z.cam(), _Z.UIS:GetMouseLocation()
+	local best, bd = nil, math.huge
+	for _, p in ipairs(_Z.Players:GetPlayers()) do
+		if _Z.validTarget(p) then
+			local ch = p.Character
+			if (ch.HumanoidRootPart.Position - lr.Position).Magnitude <= _Z.S[distKey] then
+				local part = _Z.partFor(ch, _Z.S[partKey], m)
+				if part then
+					local sp, on = c:WorldToViewportPoint(part.Position)
+					if on and sp.Z > 0 then
+						local d = (Vector2.new(sp.X, sp.Y) - m).Magnitude
+						if d < bd and (not _Z.S[fovOnlyKey] or d <= _Z.S.fovRadius) then
+							bd, best = d, ch
+						end
+					end
+				end
+			end
+		end
+	end
+	return best
+end
+function  _Z.acquire() return _Z.acquireFor("aimDistance", "aimFovOnly", "aimPart") end
+function  _Z.rollHit(chanceKey)
+	local chance = _Z.S[chanceKey] or 100
+	if chance >= 100 then return true end
+	return math.random(1, 100) <= chance
+end
+-- clamps a screen point to the edge of a circle of the given radius centered on m, if it falls outside it
+function  _Z.fovClampPoint(point, m, radius)
+	local off = point - m
+	local d = off.Magnitude
+	if d <= radius or d < 0.001 then return point end
+	return m + off * (radius / d)
+end
+function  _Z.acquireSilent()
+	local c, m = _Z.cam(), _Z.UIS:GetMouseLocation()
+	local best, bd = nil, math.huge
+	for _, p in ipairs(_Z.Players:GetPlayers()) do
+		if _Z.validTarget(p) then
+			local ch = p.Character
+			local part = _Z.partFor(ch, _Z.S.saPart, m)
+			if part then
+				local sp, on = c:WorldToViewportPoint(part.Position)
+				if on and sp.Z > 0 then
+					local d = (Vector2.new(sp.X, sp.Y) - m).Magnitude
+					if d < bd and (not _Z.S.saFovOnly or d <= _Z.S.saFovRadius) then bd, best = d, ch end
+				end
+			end
+		end
+	end
+	return best
+end
+function  _Z.acquireAny(fovOnlyKey, partKey)
+	-- same targeting as acquireFor, but with no distance cap at all: used by Bullet TP so it works at any range
+	local c, m = _Z.cam(), _Z.UIS:GetMouseLocation()
+	local best, bd = nil, math.huge
+	for _, p in ipairs(_Z.Players:GetPlayers()) do
+		if _Z.validTarget(p) then
+			local ch = p.Character
+			local part = _Z.partFor(ch, _Z.S[partKey], m)
+			if part then
+				local sp, on = c:WorldToViewportPoint(part.Position)
+				if on and sp.Z > 0 then
+					local d = (Vector2.new(sp.X, sp.Y) - m).Magnitude
+					if d < bd and (not _Z.S[fovOnlyKey] or d <= _Z.S.fovRadius) then
+						bd, best = d, ch
+					end
+				end
+			end
+		end
+	end
+	return best
+end
+
+----------------------------------------------------------------
+-- Skin system
+----------------------------------------------------------------
+ 
+local refreshAll, applyLayout, showMenu, unload, toast, flag, setTab, rebuildPlayers, rebuildCfgs, panicToggle
+ 
+ _Z.Hooks = { list = {} }
+ _Z.Auth = { ok = false }
+ _Z.Skin = { cur = _Z.derive(_Z.THEMES[_Z.S.theme] or _Z.THEMES.Amethyst), items = {}, grads = {}, texts = {}, anim = nil }
+
+function  _Z.new(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in pairs(props) do o[k] = v end
+	if parent then o.Parent = parent end
+	return o
+end
+function  _Z.corner(o, r) return _Z.new("UICorner", { CornerRadius = UDim.new(0, r) }, o) end
+function  _Z.pad(o, l, r, t, b) return _Z.new("UIPadding", { PaddingLeft = UDim.new(0, l), PaddingRight = UDim.new(0, r), PaddingTop = UDim.new(0, t), PaddingBottom = UDim.new(0, b) }, o) end
+function  _Z.tw(o, props, t, style, dir)
+	local x = _Z.TweenService:Create(o, TweenInfo.new(t or 0.18, style or ES.Quint, dir or ED.Out), props)
+	x:Play()
+	return x
+end
+ _Z._o = 0
+function  _Z.ord() _Z._o += 1 return _Z._o end
+function  _Z.resolve(role) if type(role) == "function" then return role() end return role end
+function  _Z.skin(o, prop, role)
+	o[prop] = _Z.Skin.cur[_Z.resolve(role)]
+	_Z.Skin.items[#_Z.Skin.items + 1] = { o = o, p = prop, r = role }
+	return o
+end
+function  _Z.skinGrad(g, fn)
+	g.Color = fn(_Z.Skin.cur)
+	_Z.Skin.grads[#_Z.Skin.grads + 1] = { o = g, fn = fn }
+	return g
+end
+function  _Z.skinText(l, fn)
+	l.Text = fn(_Z.Skin.cur)
+	_Z.Skin.texts[#_Z.Skin.texts + 1] = { o = l, fn = fn }
+	return l
+end
+function  _Z.stroke(o, role, th)
+	local s = _Z.new("UIStroke", { Thickness = th or 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, o)
+	_Z.skin(s, "Color", role or "line")
+	return s
+end
+function  _Z.rim(o, th)
+	local s = _Z.new("UIStroke", { Color = WHITE, Thickness = th or 1.2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, o)
+	local g = _Z.new("UIGradient", { Rotation = 90 }, s)
+	_Z.skinGrad(g, function(P) return ColorSequence.new(P.rimTop, P.rimBot) end)
+	return s
+end
+function  _Z.txt(parent, props, role)
+	props.BackgroundTransparency = 1
+	props.Font = props.Font or FM
+	props.TextSize = props.TextSize or 12
+	local o = _Z.new("TextLabel", props, parent)
+	_Z.skin(o, "TextColor3", role or "text")
+	return o
+end
+function _Z.Skin.paint(final)
+	local P = _Z.Skin.cur
+	for i = #_Z.Skin.items, 1, -1 do
+		local e = _Z.Skin.items[i]
+		if e.o:IsDescendantOf(_Z.gui) then e.o[e.p] = P[_Z.resolve(e.r)] elseif final then table.remove(_Z.Skin.items, i) end
+	end
+	for _, g in ipairs(_Z.Skin.grads) do if g.o:IsDescendantOf(_Z.gui) then g.o.Color = g.fn(P) end end
+	for _, t in ipairs(_Z.Skin.texts) do if t.o:IsDescendantOf(_Z.gui) then t.o.Text = t.fn(P) end end
+end
+function _Z.Skin.set(instant)
+	local to = _Z.derive(_Z.THEMES[_Z.S.theme] or _Z.THEMES.Amethyst)
+	if instant then
+		for k, v in pairs(to) do _Z.Skin.cur[k] = v end
+		_Z.Skin.anim = nil
+		_Z.Skin.paint(true)
+		return
+	end
+	local from = {}
+	for k, v in pairs(_Z.Skin.cur) do from[k] = v end
+	_Z.Skin.anim = { from = from, to = to, t0 = os.clock() }
+end
+function _Z.Skin.step()
+	local a = _Z.Skin.anim
+	if not a then return end
+	local k = math.clamp((os.clock() - a.t0) / 0.5, 0, 1)
+	local e = 1 - (1 - k) ^ 3
+	for key, v in pairs(a.to) do _Z.Skin.cur[key] = a.from[key]:Lerp(v, e) end
+	if k >= 1 then _Z.Skin.anim = nil end
+	_Z.Skin.paint(k >= 1)
+end
+function  _Z.press(btn, baseRole, overRole)
+	local sc = _Z.new("UIScale", {}, btn)
+	_Z.track(btn.MouseButton1Down:Connect(function() _Z.tw(sc, { Scale = 0.96 }, 0.08) end))
+	local function up() _Z.tw(sc, { Scale = 1 }, 0.22, ES.Back) end
+	_Z.track(btn.MouseButton1Up:Connect(up))
+	_Z.track(btn.MouseLeave:Connect(function()
+		up()
+		if baseRole then _Z.tw(btn, { BackgroundColor3 = _Z.Skin.cur[_Z.resolve(baseRole)] }, 0.15) end
+	end))
+	if overRole then _Z.track(btn.MouseEnter:Connect(function() _Z.tw(btn, { BackgroundColor3 = _Z.Skin.cur[_Z.resolve(overRole)] }, 0.15) end)) end
+end
+
+----------------------------------------------------------------
+-- Downloads + sounds (login chimes and short UI click sounds)
+----------------------------------------------------------------
+function  _Z.download(url, path)
+	if type(writefile) ~= "function" then return false end
+	local body
+	local req = (syn and syn.request) or request or http_request or (http and http.request)
+	if req then
+		local ok, res = pcall(req, { Url = url, Method = "GET" })
+		if ok and res and res.Body and (res.StatusCode == nil or res.StatusCode == 200) then body = res.Body end
+	end
+	if not body then
+		local ok, b = pcall(function() return game:HttpGet(url) end)
+		if ok then body = b end
+	end
+	if not body or #body < 100 then return false end
+	return pcall(writefile, path, body)
+end
+ _Z.Snd = { base = nil, custom = false }
+function _Z.Snd.load()
+	task.spawn(function()
+		local list = {}
+		if _Z.CONST.SOUND_URL ~= "" and _Z.hasFS and type(getcustomasset) == "function" then
+			local ext = _Z.CONST.SOUND_URL:match("%.(%a%w%w?%w?)[%?#]?[^%.]*$") or "mp3"
+			local path = FOLDER .. "/login_sound." .. ext
+			_Z.ensureFolder()
+			local have = isfile(path)
+			if not have then have = _Z.download(_Z.CONST.SOUND_URL, path) end
+			if have then
+				local ok, a = pcall(getcustomasset, path)
+				if ok and a then list[#list + 1] = { a, true } end
+			end
+		end
+		if _Z.CONST.SOUND_ID ~= "" then list[#list + 1] = { _Z.CONST.SOUND_ID, true } end
+		for _, f in ipairs(_Z.CONST.BUILTIN_SOUNDS) do list[#list + 1] = { f, false } end
+		for _, it in ipairs(list) do
+			if killed then return end
+			local s = Instance.new("Sound")
+			s.SoundId = it[1]
+			s.Volume = 0
+			s.Parent = _Z.SoundService
+			pcall(function() _Z.ContentProvider:PreloadAsync({ s }) end)
+			if s.TimeLength > 0 then
+				_Z.Snd.base, _Z.Snd.custom = s, it[2]
+				return
+			end
+			s:Destroy()
+		end
+	end)
+end
+function  _Z.note(ratio, vol, delay, soft)
+	task.delay(delay or 0, function()
+		if killed or not _Z.Snd.base then return end
+		local s = _Z.Snd.base:Clone()
+		s.PlaybackSpeed = ratio or 1
+		s.Volume = vol or 0.4
+		if soft then
+			pcall(function()
+				local rv = Instance.new("ReverbSoundEffect")
+				rv.DecayTime, rv.Density, rv.Diffusion, rv.DryLevel, rv.WetLevel = 1.4, 0.9, 0.9, -3, -8
+				rv.Parent = s
+				local eq = Instance.new("EqualizerSoundEffect")
+				eq.HighGain, eq.MidGain, eq.LowGain = -16, -3, 1
+				eq.Parent = s
+			end)
+		end
+		s.Parent = _Z.SoundService
+		s:Play()
+		task.delay(4, function() pcall(function() s:Destroy() end) end)
+	end)
+end
+function  _Z.sfx(kind)
+	-- UI click / toggle sounds were removed on purpose; only the login chime is left
+	if kind ~= "checkmark" then return end
+	if _Z.Snd.custom then _Z.note(1, 0.85) return end
+	_Z.note(1, 0.4, 0, true) _Z.note(1.5, 0.5, 0.1, true)
+end
+
+----------------------------------------------------------------
+-- GUI root
+----------------------------------------------------------------
+ _Z.pg = _Z.lp:WaitForChild("PlayerGui")
+ _Z.old = _Z.pg:FindFirstChild("ZenwareV4Gui")
+if _Z.old then _Z.old:Destroy() end
+ _Z.guiParent = _Z.pg
+if type(gethui) == "function" then
+	local ok, h = pcall(gethui)
+	if ok and h then
+		_Z.guiParent = h
+		local o2 = h:FindFirstChild("ZenwareV4Gui")
+		if o2 then o2:Destroy() end
+	end
+end
+_Z.gui = _Z.new("ScreenGui", { Name = "ZenwareV4Gui", ResetOnSpawn = false, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 999 }, _Z.guiParent)
+
+ -- plain colored badge + letter, no fetched image: nothing to download, nothing that can fail to load
+function  _Z.logoBadge(parent, size, pos, anchor)
+	local f = _Z.new("Frame", { Size = UDim2.new(0, size, 0, size), Position = pos, AnchorPoint = anchor or Vector2.new(0, 0), BorderSizePixel = 0 }, parent)
+	_Z.skin(f, "BackgroundColor3", "ctrlHi")
+	_Z.corner(f, size / 2)
+	_Z.rim(f, 1.4)
+	_Z.txt(f, { Size = UDim2.new(1, 0, 1, 0), Text = "A", TextSize = math.floor(size * 0.44), Font = FB })
+	return f
+end
+
+----------------------------------------------------------------
+-- Window - new chrome: a horizontal tab-chip strip instead of a sidebar
+----------------------------------------------------------------
+ _Z.shell = _Z.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0),
+	Size = UDim2.new(0, _Z.LAY[_Z.S.layout].w, 0, _Z.LAY[_Z.S.layout].h), BackgroundTransparency = 1 }, _Z.gui)
+ _Z.main = _Z.new("CanvasGroup", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), Size = UDim2.new(1, 0, 1, 0),
+	BackgroundTransparency = 1, BorderSizePixel = 0, Active = true, Visible = false, GroupTransparency = 1 }, _Z.shell)
+_Z.corner(_Z.main, 24)
+ _Z.bg = _Z.new("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 0 }, _Z.main)
+_Z.corner(_Z.bg, 24)
+ _Z.bgGrad = _Z.new("UIGradient", { Rotation = 120 }, _Z.bg)
+_Z.skinGrad(_Z.bgGrad, function(P) return ColorSequence.new(P.a, P.b) end)
+_Z.rim(_Z.main, 1.6)
+ _Z.openScale = _Z.new("UIScale", { Scale = 1 }, _Z.main)
+function  _Z.fitK()
+	local d, vs = _Z.LAY[_Z.S.layout], _Z.cam().ViewportSize
+	local maxScale = 1.2
+	return math.clamp(math.min((vs.Y - 30) / d.h, (vs.X - 30) / d.w), 0.45, maxScale) * _Z.S.uiScale
+end
+_Z.openScale.Scale = _Z.fitK()
+function  _Z.overMain()
+	local m = _Z.UIS:GetMouseLocation()
+	local p, s = _Z.main.AbsolutePosition, _Z.main.AbsoluteSize
+	return m.X >= p.X and m.X <= p.X + s.X and m.Y >= p.Y and m.Y <= p.Y + s.Y
+end
+
+-- header: logo + title + inline avatar chip + close
+ _Z.header = _Z.new("Frame", { Size = UDim2.new(1, 0, 0, 58), BackgroundTransparency = 0.25, BorderSizePixel = 0, Active = true }, _Z.main)
+_Z.skin(_Z.header, "BackgroundColor3", "top")
+_Z.corner(_Z.header, 24)
+_Z.skin(_Z.new("Frame", { Size = UDim2.new(1, 0, 0, 20), Position = UDim2.new(0, 0, 1, -20), BackgroundTransparency = 0.25, BorderSizePixel = 0 }, _Z.header), "BackgroundColor3", "top")
+_Z.logoBadge(_Z.header, 36, UDim2.new(0, 14, 0.5, -18))
+_Z.skinText(_Z.txt(_Z.header, { Size = UDim2.new(0, 170, 0, 18), Position = UDim2.new(0, 60, 0, 10), RichText = true, TextSize = 16, Font = FB, TextXAlignment = Enum.TextXAlignment.Left }),
+	function(P) return 'Auxila <font color="' .. _Z.hex(P.accent2) .. '" size="11">v1</font>' end)
+ _Z.perfLabel = _Z.txt(_Z.header, { Size = UDim2.new(0, 170, 0, 14), Position = UDim2.new(0, 60, 0, 30), Text = "-- FPS - -- ms", TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left }, "muted")
+
+ _Z.chipFrame = _Z.new("Frame", { Size = UDim2.new(0, 170, 0, 38), Position = UDim2.new(1, -224, 0.5, -19), BackgroundTransparency = 0.2, BorderSizePixel = 0 }, _Z.header)
+_Z.skin(_Z.chipFrame, "BackgroundColor3", "ctrl")
+_Z.corner(_Z.chipFrame, 14)
+do
+	local av = _Z.new("ImageLabel", { Size = UDim2.new(0, 26, 0, 26), Position = UDim2.new(0, 6, 0.5, -13), BorderSizePixel = 0,
+		Image = "rbxthumb://type=AvatarHeadShot&id=" .. _Z.lp.UserId .. "&w=150&h=150" }, _Z.chipFrame)
+	_Z.skin(av, "BackgroundColor3", "card")
+	_Z.corner(av, 13)
+	local dnText = (_Z.lp.DisplayName ~= "" and _Z.lp.DisplayName) or _Z.lp.Name
+	local nameW = _Z.isOwner and 86 or 126
+	_Z.txt(_Z.chipFrame, { Size = UDim2.new(0, nameW, 0, 16), Position = UDim2.new(0, 38, 0, 6), Text = dnText,
+		TextSize = 12, Font = FB, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd })
+	if _Z.isOwner then
+		local badge = _Z.new("Frame", { Size = UDim2.new(0, 42, 0, 13), Position = UDim2.new(0, 38 + nameW + 4, 0, 6), BorderSizePixel = 0 }, _Z.chipFrame)
+		_Z.skin(badge, "BackgroundColor3", "accent2")
+		_Z.corner(badge, 6)
+		_Z.txt(badge, { Size = UDim2.new(1, 0, 1, 0), Text = "OWNER", TextSize = 8, Font = FB, TextXAlignment = Enum.TextXAlignment.Center }, "ink")
+	end
+	_Z.txt(_Z.chipFrame, { Size = UDim2.new(1, -44, 0, 12), Position = UDim2.new(0, 38, 0, 22), Text = "@" .. _Z.lp.Name,
+		TextSize = 10, Font = FM, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, "muted")
+	local dot = _Z.new("Frame", { Size = UDim2.new(0, 7, 0, 7), Position = UDim2.new(0, 25, 1, -11), BorderSizePixel = 0 }, _Z.chipFrame)
+	_Z.skin(dot, "BackgroundColor3", "good")
+	_Z.corner(dot, 4)
+end
+ _Z.closeBtn = _Z.new("TextButton", { Size = UDim2.new(0, 32, 0, 32), Position = UDim2.new(1, -46, 0.5, -16), AutoButtonColor = false, Text = "X", TextSize = 20, Font = FB }, _Z.header)
+_Z.skin(_Z.closeBtn, "BackgroundColor3", "ctrl")
+_Z.skin(_Z.closeBtn, "TextColor3", "muted")
+_Z.corner(_Z.closeBtn, 10)
+_Z.stroke(_Z.closeBtn, "line", 1)
+_Z.press(_Z.closeBtn, "ctrl", "ctrlHi")
+
+-- horizontal tab-chip strip
+ _Z.TABS = { "Home", "Aim", "Trigger", "Visuals", "Local", "Settings" }
+ _Z.tabStrip = _Z.new("ScrollingFrame", { Size = UDim2.new(1, -28, 0, 44), Position = UDim2.new(0, 14, 0, 66), BackgroundTransparency = 0.3,
+	BorderSizePixel = 0, ScrollingDirection = Enum.ScrollingDirection.X, ScrollBarThickness = 0, AutomaticCanvasSize = Enum.AutomaticSize.X,
+	CanvasSize = UDim2.new() }, _Z.main)
+_Z.skin(_Z.tabStrip, "BackgroundColor3", "top")
+_Z.corner(_Z.tabStrip, 16)
+_Z.rim(_Z.tabStrip, 1.2)
+ _Z.tabList = _Z.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder,
+	VerticalAlignment = Enum.VerticalAlignment.Center }, _Z.tabStrip)
+_Z.pad(_Z.tabStrip, 6, 6, 0, 0)
+local tabButtons, tabIndex = {}, {}
+ _Z.tabHighlight = _Z.new("Frame", { Size = UDim2.new(0, 0, 0, 34), ZIndex = 1, BorderSizePixel = 0 }, _Z.tabStrip)
+_Z.skin(_Z.tabHighlight, "BackgroundColor3", "ctrlHi")
+_Z.corner(_Z.tabHighlight, 12)
+_Z.rim(_Z.tabHighlight, 1.2)
+for i, n in ipairs(_Z.TABS) do
+	tabIndex[n] = i
+	local b = _Z.new("TextButton", { Size = UDim2.new(0, 110, 1, 0), BackgroundTransparency = 1, Text = n, TextSize = 12, Font = FB, ZIndex = 2, LayoutOrder = i }, _Z.tabStrip)
+	_Z.skin(b, "TextColor3", function() return _Z.currentTab == n and "text" or "muted" end)
+	tabButtons[n] = b
+end
+
+ _Z.pageHolder = _Z.new("Frame", { Size = UDim2.new(1, -28, 1, -122), Position = UDim2.new(0, 14, 0, 118), BackgroundTransparency = 1, ClipsDescendants = true }, _Z.main)
+
+-- reopen pill
+ _Z.pill = _Z.new("TextButton", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.new(0, 164, 0, 40), Text = "", AutoButtonColor = false, Visible = false }, _Z.gui)
+_Z.skin(_Z.pill, "BackgroundColor3", "top")
+_Z.corner(_Z.pill, 20)
+_Z.rim(_Z.pill, 1.4)
+_Z.logoBadge(_Z.pill, 30, UDim2.new(0, 5, 0.5, -15))
+_Z.skinText(_Z.txt(_Z.pill, { Size = UDim2.new(1, -48, 1, 0), Position = UDim2.new(0, 44, 0, 0), RichText = true, TextSize = 13, Font = FB, TextXAlignment = Enum.TextXAlignment.Left }),
+	function(P) return 'Auxila <font color="' .. _Z.hex(P.accent2) .. '" size="11">v1</font>' end)
+ _Z.pillScale = _Z.new("UIScale", { Scale = 0 }, _Z.pill)
+_Z.press(_Z.pill)
+
+----------------------------------------------------------------
+-- Notifications
+----------------------------------------------------------------
+do
+	local host = _Z.new("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 16), Size = UDim2.new(0, 290, 1, -32), BackgroundTransparency = 1, ZIndex = 130 }, _Z.gui)
+	local hostLayout = _Z.new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Right }, host)
+	local POS = {
+		["Top Right"] = { Vector2.new(1, 0), UDim2.new(1, -16, 0, 16), Enum.HorizontalAlignment.Right, Enum.VerticalAlignment.Top, 1 },
+		["Top Left"] = { Vector2.new(0, 0), UDim2.new(0, 16, 0, 16), Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Top, -1 },
+		["Top Center"] = { Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 16), Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Top, 0 },
+		["Bottom Right"] = { Vector2.new(1, 1), UDim2.new(1, -16, 1, -16), Enum.HorizontalAlignment.Right, Enum.VerticalAlignment.Bottom, 1 },
+		["Bottom Left"] = { Vector2.new(0, 1), UDim2.new(0, 16, 1, -16), Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Bottom, -1 },
+		["Bottom Center"] = { Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -16), Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Bottom, 0 },
+	}
+	local function posInfo() return POS[_Z.S.toastPos] or POS["Top Right"] end
+	function _Z.Snd.applyToastPos()
+		local p = posInfo()
+		host.AnchorPoint, host.Position = p[1], p[2]
+		hostLayout.HorizontalAlignment, hostLayout.VerticalAlignment = p[3], p[4]
+	end
+	_Z.Snd.applyToastPos()
+	local KIND = { on = { "ON", "good" }, off = { "OFF", "bad" }, info = { "INFO", "accent" }, warn = { "WARN", "warn" }, error = { "ERROR", "bad" } }
+	local live = {}
+	local function dismiss(t)
+		if t.dead then return end
+		t.dead = true
+		local side = posInfo()[5]
+		_Z.tw(t.card, { GroupTransparency = 1, Position = UDim2.new(0, 60 * side, 0, 0) }, 0.28, ES.Quad, ED.In)
+		task.delay(0.26, function()
+			if not t.wrap.Parent then return end
+			_Z.tw(t.wrap, { Size = UDim2.new(0, 280, 0, 0) }, 0.2, ES.Quad)
+			task.delay(0.21, function() if t.wrap.Parent then t.wrap:Destroy() end end)
+		end)
+		for i, x in ipairs(live) do if x == t then table.remove(live, i) break end end
+	end
+	toast = function(title, kind, body, force)
+		if killed or (not _Z.S.toasts and not force) then return end
+		kind = KIND[kind] and kind or "info"
+		while #live >= (_Z.S.toastMax or 5) do dismiss(live[1]) end
+		local h = body and 58 or 46
+		local wrap = _Z.new("Frame", { Size = UDim2.new(0, 280, 0, h), BackgroundTransparency = 1, LayoutOrder = _Z.ord() }, host)
+		local side = posInfo()[5]
+		local card = _Z.new("CanvasGroup", { Size = UDim2.new(1, 0, 1, 0), Position = UDim2.new(0, 60 * side, 0, 0), BorderSizePixel = 0, GroupTransparency = 1, Active = true }, wrap)
+		_Z.skin(card, "BackgroundColor3", "top")
+		_Z.corner(card, 14)
+		_Z.rim(card, 1.3)
+		local role = KIND[kind][2]
+		local stripe = _Z.new("Frame", { Size = UDim2.new(0, 4, 1, -18), Position = UDim2.new(0, 9, 0, 9), BorderSizePixel = 0 }, card)
+		_Z.skin(stripe, "BackgroundColor3", role)
+		_Z.corner(stripe, 2)
+		_Z.txt(card, { Size = UDim2.new(0, 120, 0, 12), Position = UDim2.new(0, 22, 0, 8), Text = KIND[kind][1], TextSize = 9, Font = FB, TextXAlignment = Enum.TextXAlignment.Left }, role)
+		_Z.txt(card, { Size = UDim2.new(1, -34, 0, 16), Position = UDim2.new(0, 22, 0, 20), Text = title, TextSize = 13, Font = FB, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd })
+		if body then
+			_Z.txt(card, { Size = UDim2.new(1, -34, 0, 14), Position = UDim2.new(0, 22, 0, 37), Text = body, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, "muted")
+		end
+		local barBg = _Z.new("Frame", { Size = UDim2.new(1, -24, 0, 2), Position = UDim2.new(0, 12, 1, -5), BorderSizePixel = 0 }, card)
+		_Z.skin(barBg, "BackgroundColor3", "ctrlHi")
+		local bar = _Z.new("Frame", { Size = UDim2.new(1, 0, 1, 0), BorderSizePixel = 0 }, barBg)
+		_Z.skin(bar, "BackgroundColor3", role)
+		local hit = _Z.new("TextButton", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Text = "", ZIndex = 5 }, card)
+		local t = { wrap = wrap, card = card, title = title, kind = kind, body = body, t0 = os.clock(), paused = false, dead = false, bar = bar, left = nil }
+		live[#live + 1] = t
+		_Z.tw(card, { GroupTransparency = 0, Position = UDim2.new() }, 0.38, ES.Back)
+		_Z.track(hit.MouseEnter:Connect(function() t.paused, t.left = true, math.max(0.2, (_Z.S.toastDur or 3) - (os.clock() - t.t0)) end))
+		_Z.track(hit.MouseLeave:Connect(function() if t.paused then t.paused = false t.t0 = os.clock() - ((_Z.S.toastDur or 3) - (t.left or 1)) end end))
+		_Z.track(hit.MouseButton1Click:Connect(function() dismiss(t) end))
+		task.spawn(function()
+			while not t.dead and not killed and wrap.Parent do
+				if not t.paused then
+					local dur = math.max(0.5, _Z.S.toastDur or 3)
+					local f = 1 - (os.clock() - t.t0) / dur
+					if f <= 0 then dismiss(t) break end
+					bar.Size = UDim2.new(f, 0, 1, 0)
+				end
+				_Z.RunService.RenderStepped:Wait()
+			end
+		end)
+	end
+	flag = function(name, on) toast(name, on and "on" or "off", on and "Enabled" or "Disabled") end
+end
+
+----------------------------------------------------------------
+-- Modal (select lists + colour wheel)
+----------------------------------------------------------------
+ _Z.activeDrag = nil
+ _Z.modal = { open = false }
+ _Z.modalLayer = _Z.new("TextButton", { Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = BLACK, BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Visible = false, ZIndex = 50 }, _Z.main)
+_Z.corner(_Z.modalLayer, 24)
+ _Z.modalPanel = _Z.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), Size = UDim2.new(0, 340, 0, 300), BorderSizePixel = 0, Active = true }, _Z.modalLayer)
+_Z.skin(_Z.modalPanel, "BackgroundColor3", "card")
+_Z.corner(_Z.modalPanel, 18)
+_Z.rim(_Z.modalPanel, 1.4)
+ _Z.mScale = _Z.new("UIScale", { Scale = 0.92 }, _Z.modalPanel)
+ _Z.modalTitle = _Z.txt(_Z.modalPanel, { Size = UDim2.new(1, -60, 0, 38), Position = UDim2.new(0, 18, 0, 4), TextSize = 13, Font = FB, TextXAlignment = Enum.TextXAlignment.Left })
+ _Z.modalX = _Z.new("TextButton", { Size = UDim2.new(0, 26, 0, 26), Position = UDim2.new(1, -40, 0, 10), AutoButtonColor = false, Text = "X", TextSize = 16, Font = FB }, _Z.modalPanel)
+_Z.skin(_Z.modalX, "BackgroundColor3", "ctrl")
+_Z.skin(_Z.modalX, "TextColor3", "muted")
+_Z.corner(_Z.modalX, 8)
+_Z.press(_Z.modalX, "ctrl", "ctrlHi")
+ _Z.modalBody = _Z.new("Frame", { Size = UDim2.new(1, -32, 1, -54), Position = UDim2.new(0, 16, 0, 46), BackgroundTransparency = 1 }, _Z.modalPanel)
+_Z.new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Center }, _Z.modalBody)
+function  _Z.closeModal()
+	if not _Z.modal.open then return end
+	_Z.modal.open = false
+	_Z.activeDrag = nil
+	_Z.Hooks.picker = nil
+	_Z.tw(_Z.modalLayer, { BackgroundTransparency = 1 }, 0.15)
+	_Z.tw(_Z.mScale, { Scale = 0.92 }, 0.15)
+	task.delay(0.17, function() if not _Z.modal.open then _Z.modalLayer.Visible = false end end)
+end
+_Z.track(_Z.modalLayer.MouseButton1Click:Connect(_Z.closeModal))
+_Z.track(_Z.modalX.MouseButton1Click:Connect(_Z.closeModal))
+function  _Z.openModal(title, h)
+	for _, c in ipairs(_Z.modalBody:GetChildren()) do if not c:IsA("UIListLayout") then c:Destroy() end end
+	_Z.modalTitle.Text = title
+	_Z.modalPanel.Size = UDim2.new(0, 340, 0, h)
+	_Z.modal.open = true
+	_Z.modalLayer.Visible = true
+	_Z.mScale.Scale = 0.92
+	_Z.tw(_Z.modalLayer, { BackgroundTransparency = 0.45 }, 0.18)
+	_Z.tw(_Z.mScale, { Scale = 1 }, 0.3, ES.Back)
+	return _Z.modalBody
+end
+function  _Z.openSelect(title, options, current, onPick)
+	local body = _Z.openModal(title, math.min(#options * 34 + 64, 420))
+	local sc = _Z.new("ScrollingFrame", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), LayoutOrder = _Z.ord() }, body)
+	_Z.skin(sc, "ScrollBarImageColor3", "accent")
+	_Z.new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, sc)
+	_Z.new("UIPadding", { PaddingRight = UDim.new(0, 6) }, sc)
+	for _, o in ipairs(options) do
+		local sel = (o == current)
+		local b = _Z.new("TextButton", { Size = UDim2.new(1, 0, 0, 30), AutoButtonColor = false, Text = o, TextSize = 12, Font = FM, LayoutOrder = _Z.ord() }, sc)
+		_Z.skin(b, "BackgroundColor3", sel and "accent" or "ctrl")
+		_Z.skin(b, "TextColor3", sel and "onAccent" or "text")
+		_Z.corner(b, 9)
+		_Z.press(b, sel and "accent" or "ctrl", sel and "accent2" or "ctrlHi")
+		_Z.track(b.MouseButton1Click:Connect(function() _Z.sfx("click") onPick(o) _Z.closeModal() end))
+	end
+end
+ _Z.swatches = {}
+function  _Z.openColorPicker(title, key)
+	local h, s, v = _Z.col(_Z.S[key]):ToHSV()
+	local body = _Z.openModal(title, 430)
+	local RAD = 80
+	local holder = _Z.new("Frame", { Size = UDim2.new(1, 0, 0, RAD * 2 + 8), BackgroundTransparency = 1, LayoutOrder = _Z.ord() }, body)
+	local wheel = _Z.new("Frame", { Size = UDim2.new(0, RAD * 2, 0, RAD * 2), Position = UDim2.new(0.5, -RAD, 0, 4), BackgroundColor3 = WHITE, BorderSizePixel = 0, ClipsDescendants = true }, holder)
+	_Z.corner(wheel, RAD)
+	local RINGS, SEG = 8, 52
+	for k = 1, RINGS do
+		local rm, sat = (k - 0.5) / RINGS * RAD, (k - 0.5) / RINGS
+		local ringW, segW = RAD / RINGS + 1.5, 2 * math.pi * rm / SEG * 1.25 + 1.5
+		for i = 1, SEG do
+			local a = (i - 0.5) / SEG * 2 * math.pi
+			_Z.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, RAD + math.cos(a) * rm, 0, RAD + math.sin(a) * rm),
+				Size = UDim2.new(0, ringW, 0, segW), Rotation = math.deg(a), BackgroundColor3 = Color3.fromHSV((i - 0.5) / SEG, sat, 1), BorderSizePixel = 0 }, wheel)
+		end
+	end
+	local shade = _Z.new("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = BLACK, BackgroundTransparency = v, BorderSizePixel = 0, ZIndex = 2, Active = false }, wheel)
+	local marker = _Z.new("Frame", { Size = UDim2.new(0, 14, 0, 14), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 3 }, wheel)
+	_Z.corner(marker, 7)
+	_Z.new("UIStroke", { Color = WHITE, Thickness = 2 }, marker)
+	local previewRow = _Z.new("Frame", { Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1, LayoutOrder = _Z.ord() }, body)
+	local preview = _Z.new("Frame", { Size = UDim2.new(1, -90, 1, 0), BorderSizePixel = 0 }, previewRow)
+	_Z.corner(preview, 9)
+	_Z.stroke(preview, "line", 1)
+	local hexLabel = _Z.txt(previewRow, { Size = UDim2.new(0, 80, 1, 0), Position = UDim2.new(1, -80, 0, 0), TextSize = 12, Font = FB })
+	local sr = _Z.new("Frame", { Size = UDim2.new(1, 0, 0, 44), BackgroundTransparency = 1, LayoutOrder = _Z.ord() }, body)
+	_Z.txt(sr, { Size = UDim2.new(1, 0, 0, 16), Text = "Brightness", TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left }, "muted")
+	local hit = _Z.new("TextButton", { Size = UDim2.new(1, 0, 0, 18), Position = UDim2.new(0, 0, 0, 22), BackgroundTransparency = 1, Text = "" }, sr)
+	local tr = _Z.new("Frame", { Size = UDim2.new(1, 0, 0, 6), Position = UDim2.new(0, 0, 0.5, -3), BorderSizePixel = 0 }, hit)
+	_Z.skin(tr, "BackgroundColor3", "ctrlHi")
+	_Z.corner(tr, 3)
+	local fill = _Z.new("Frame", { Size = UDim2.new(v, 0, 1, 0), BorderSizePixel = 0 }, tr)
+	_Z.skin(fill, "BackgroundColor3", "accent")
+	_Z.corner(fill, 3)
+	local thumb = _Z.new("Frame", { Size = UDim2.new(0, 16, 0, 16), Position = UDim2.new(v, -8, 0.5, -8), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, tr)
+	_Z.corner(thumb, 8)
+	local gx, gy, sx, sy, sv = 0, 0, 0, 0, v
+	local function apply()
+		local c3 = Color3.fromHSV(h, s, v)
+		_Z.S[key] = _Z.tcol(c3)
+		shade.BackgroundTransparency = v
+		gx, gy = RAD + math.cos(h * 2 * math.pi) * s * RAD, RAD + math.sin(h * 2 * math.pi) * s * RAD
+		preview.BackgroundColor3 = c3
+		local t = _Z.S[key]
+		hexLabel.Text = string.format("#%02X%02X%02X", t[1], t[2], t[3])
+		if _Z.swatches[key] then _Z.swatches[key].BackgroundColor3 = c3 end
+	end
+	apply()
+	sx, sy = gx, gy
+	marker.Position = UDim2.new(0, sx, 0, sy)
+	_Z.Hooks.picker = function(dt)
+		local a = 1 - math.exp(-24 * dt)
+		sx, sy, sv = sx + (gx - sx) * a, sy + (gy - sy) * a, sv + (v - sv) * a
+		marker.Position = UDim2.new(0, sx, 0, sy)
+		fill.Size = UDim2.new(sv, 0, 1, 0)
+		thumb.Position = UDim2.new(sv, -8, 0.5, -8)
+	end
+	_Z.track(wheel.InputBegan:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+			_Z.activeDrag = function()
+				local m = _Z.UIS:GetMouseLocation()
+				local d = m - (wheel.AbsolutePosition + wheel.AbsoluteSize / 2)
+				h = (math.atan2(d.Y, d.X) / (2 * math.pi)) % 1
+				s = math.clamp(d.Magnitude / (wheel.AbsoluteSize.X / 2), 0, 1)
+				apply()
+			end
+			_Z.activeDrag()
+		end
+	end))
+	_Z.track(hit.InputBegan:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+			_Z.activeDrag = function()
+				v = math.clamp((_Z.UIS:GetMouseLocation().X - tr.AbsolutePosition.X) / math.max(1, tr.AbsoluteSize.X), 0, 1)
+				apply()
+			end
+			_Z.activeDrag()
+		end
+	end))
+	local done = _Z.new("TextButton", { Size = UDim2.new(1, 0, 0, 34), AutoButtonColor = false, Text = "Done", TextSize = 12, Font = FB, LayoutOrder = _Z.ord() }, body)
+	_Z.skin(done, "BackgroundColor3", "accent")
+	_Z.skin(done, "TextColor3", "onAccent")
+	_Z.corner(done, 10)
+	_Z.press(done, "accent", "accent2")
+	_Z.track(done.MouseButton1Click:Connect(_Z.closeModal))
+end
+
+----------------------------------------------------------------
+-- Widgets
+----------------------------------------------------------------
+ _Z.refreshers = {}
+function  _Z.reg(f) _Z.refreshers[#_Z.refreshers + 1] = f f() end
+ _Z.listening = nil
+ _Z.Cols = { two = true }
+
+function  _Z.bindText(s)
+	if not s then return "None" end
+	local k, n = s:match("^(%w+):(.+)$")
+	if k == "Mouse" then return "MB" .. n end
+	return n or s
+end
+function  _Z.serialize(i)
+	if i.UserInputType == Enum.UserInputType.Keyboard and i.KeyCode ~= Enum.KeyCode.Unknown then return "Key:" .. i.KeyCode.Name end
+	if i.UserInputType == Enum.UserInputType.MouseButton1 then return "Mouse:1" end
+	if i.UserInputType == Enum.UserInputType.MouseButton2 then return "Mouse:2" end
+	if i.UserInputType == Enum.UserInputType.MouseButton3 then return "Mouse:3" end
+	return nil
+end
+function  _Z.newPage()
+	local grp = _Z.new("CanvasGroup", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Visible = false, GroupTransparency = 1 }, _Z.pageHolder)
+	local sc = _Z.new("ScrollingFrame", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
+		ScrollingEnabled = false, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), ElasticBehavior = Enum.ElasticBehavior.Never }, grp)
+	_Z.skin(sc, "ScrollBarImageColor3", "accent")
+	_Z.new("UIPadding", { PaddingLeft = UDim.new(0, 2), PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 2), PaddingBottom = UDim.new(0, 14) }, sc)
+	local body = _Z.new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, sc)
+	local colL = _Z.new("Frame", { Size = UDim2.new(0.5, -6, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, body)
+	local colR = _Z.new("Frame", { Size = UDim2.new(0.5, -6, 0, 0), Position = UDim2.new(0.5, 6, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, body)
+	for _, c in ipairs({ colL, colR }) do _Z.new("UIListLayout", { Padding = UDim.new(0, 12), SortOrder = Enum.SortOrder.LayoutOrder }, c) end
+	return { group = grp, scroll = sc, target = 0, body = body, colL = colL, colR = colR, cards = {} }
+end
+function  _Z.placeCards(page)
+	local two = _Z.Cols.two
+	page.colL.Size = two and UDim2.new(0.5, -6, 0, 0) or UDim2.new(1, 0, 0, 0)
+	page.colR.Visible = two
+	for _, en in ipairs(page.cards) do en.card.Parent = (two and en.col == 2) and page.colR or page.colL end
+end
+function  _Z.section(page, title, colN)
+	local card = _Z.new("Frame", { BackgroundTransparency = 0.08, AutomaticSize = Enum.AutomaticSize.Y, Size = UDim2.new(1, 0, 0, 0), BorderSizePixel = 0, LayoutOrder = _Z.ord() }, page.colL)
+	_Z.skin(card, "BackgroundColor3", "card")
+	_Z.corner(card, 16)
+	_Z.rim(card, 1.2)
+	_Z.pad(card, 14, 14, 12, 14)
+	_Z.new("UIListLayout", { Padding = UDim.new(0, 9), SortOrder = Enum.SortOrder.LayoutOrder }, card)
+	local head = _Z.new("Frame", { Size = UDim2.new(1, 0, 0, 20), BackgroundTransparency = 1, LayoutOrder = 0 }, card)
+	local bar = _Z.new("Frame", { Size = UDim2.new(0, 4, 0, 14), Position = UDim2.new(0, 0, 0.5, -7), BorderSizePixel = 0 }, head)
+	_Z.skin(bar, "BackgroundColor3", "accent")
+	_Z.corner(bar, 2)
+	_Z.txt(head, { Size = UDim2.new(1, -14, 1, 0), Position = UDim2.new(0, 14, 0, 0), Text = title, TextSize = 13, Font = FB, TextXAlignment = Enum.TextXAlignment.Left })
+	page.cards[#page.cards + 1] = { card = card, col = colN or 1 }
+	return card, head
+end
+function  _Z.row(parent, h) return _Z.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, h), LayoutOrder = _Z.ord() }, parent) end
+function  _Z.rlabel(r, text, wScale, muted)
+	return _Z.txt(r, { Size = UDim2.new(wScale or 0.6, 0, 1, 0), Text = text, TextXAlignment = Enum.TextXAlignment.Left, TextSize = muted and 11 or 12, TextTruncate = Enum.TextTruncate.AtEnd }, muted and "muted" or "text")
+end
+function  _Z.toggle(parent, text, key, cb)
+	local h = 30
+	local r = _Z.row(parent, h)
+	_Z.rlabel(r, text, 0.76)
+	local sw = _Z.new("TextButton", { Size = UDim2.new(0, 46, 0, 24), Text = "", AutoButtonColor = false }, r)
+	sw.Position = UDim2.new(1, -sw.Size.X.Offset, 0.5, -sw.Size.Y.Offset / 2)
+	_Z.skin(sw, "BackgroundColor3", function() return _Z.S[key] and "accent" or "ctrlHi" end)
+	_Z.corner(sw, sw.Size.Y.Offset / 2)
+	_Z.stroke(sw, "line", 1)
+	local kn = sw.Size.Y.Offset - 6
+	local knob = _Z.new("Frame", { Size = UDim2.new(0, kn, 0, kn), Position = UDim2.new(0, 3, 0.5, -kn / 2), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, sw)
+	_Z.corner(knob, kn / 2)
+	local function render(on, instant)
+		local c = _Z.Skin.cur[on and "accent" or "ctrlHi"]
+		local p = on and UDim2.new(1, -kn - 3, 0.5, -kn / 2) or UDim2.new(0, 3, 0.5, -kn / 2)
+		if instant then sw.BackgroundColor3, knob.Position = c, p else _Z.tw(sw, { BackgroundColor3 = c }, 0.2) _Z.tw(knob, { Position = p }, 0.28, ES.Back) end
+	end
+	_Z.press(sw)
+	_Z.track(sw.MouseButton1Click:Connect(function()
+		_Z.S[key] = not _Z.S[key]
+		render(_Z.S[key])
+		_Z.sfx(_Z.S[key] and "on" or "off")
+		-- squash: the knob briefly stretches wide and flat, then springs back round while it slides across
+		_Z.tw(knob, { Size = UDim2.new(0, kn * 1.35, 0, kn * 0.72) }, 0.08, ES.Quad)
+		task.delay(0.08, function()
+			if knob.Parent then _Z.tw(knob, { Size = UDim2.new(0, kn, 0, kn) }, 0.24, ES.Back) end
+		end)
+		if cb then cb(_Z.S[key]) end
+	end))
+	_Z.reg(function() render(_Z.S[key], true) end)
+end
+function  _Z.slider(parent, text, min, max, fmt, step, get, set)
+	local r = _Z.row(parent, 46)
+	_Z.rlabel(r, text, 0.7, true).Size = UDim2.new(0.7, 0, 0, 16)
+	local val = _Z.txt(r, { Size = UDim2.new(0.3, 0, 0, 16), Position = UDim2.new(0.7, 0, 0, 0), TextSize = 11, Font = FB, TextXAlignment = Enum.TextXAlignment.Right })
+	local hit = _Z.new("TextButton", { Size = UDim2.new(1, 0, 0, 20), Position = UDim2.new(0, 0, 0, 24), BackgroundTransparency = 1, Text = "" }, r)
+	local tr = _Z.new("Frame", { Size = UDim2.new(1, 0, 0, 6), Position = UDim2.new(0, 0, 0.5, -3), BorderSizePixel = 0 }, hit)
+	_Z.skin(tr, "BackgroundColor3", "ctrlHi")
+	_Z.corner(tr, 3)
+	local fill = _Z.new("Frame", { Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, tr)
+	_Z.corner(fill, 3)
+	_Z.skinGrad(_Z.new("UIGradient", {}, fill), function(P) return ColorSequence.new(P.accent, P.accent2) end)
+	local tsz = 16
+	local thumb = _Z.new("Frame", { Size = UDim2.new(0, tsz, 0, tsz), Position = UDim2.new(0, -tsz / 2, 0.5, -tsz / 2), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, tr)
+	_Z.corner(thumb, tsz / 2)
+	_Z.stroke(thumb, "accent", 2)
+	local goal, shown, first = 0, 0, true
+	local function layout()
+		fill.Size = UDim2.new(shown, 0, 1, 0)
+		thumb.Position = UDim2.new(shown, -tsz / 2, 0.5, -tsz / 2)
+	end
+	local function visual(v)
+		goal = math.clamp((v - min) / (max - min), 0, 1)
+		val.Text = string.format(fmt, v)
+		if first then shown, first = goal, false layout() end
+	end
+	_Z.Hooks.list[#_Z.Hooks.list + 1] = function(dt)
+		if math.abs(goal - shown) > 0.0004 then shown += (goal - shown) * (1 - math.exp(-22 * dt)) layout() end
+	end
+	_Z.track(hit.InputBegan:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+			_Z.activeDrag = function()
+				local rr = math.clamp((_Z.UIS:GetMouseLocation().X - tr.AbsolutePosition.X) / math.max(1, tr.AbsoluteSize.X), 0, 1)
+				local v = min + rr * (max - min)
+				if step then v = math.floor(v / step + 0.5) * step end
+				v = math.clamp(v, min, max)
+				set(v)
+				visual(v)
+			end
+			_Z.activeDrag()
+		end
+	end))
+	_Z.reg(function() visual(get()) end)
+end
+function  _Z.sliderK(parent, text, key, min, max, fmt, step, cb)
+	_Z.slider(parent, text, min, max, fmt, step, function() return _Z.S[key] end, function(v) _Z.S[key] = v if cb then cb(v) end end)
+end
+function  _Z.selectRow(parent, text, key, options, cb)
+	local r = _Z.row(parent, 32)
+	_Z.rlabel(r, text, 0.36, true)
+	local b = _Z.new("TextButton", { Size = UDim2.new(0, 148, 0, 28), AutoButtonColor = false, TextSize = 11, Font = FM, Text = "", TextTruncate = Enum.TextTruncate.AtEnd }, r)
+	b.Position = UDim2.new(1, -b.Size.X.Offset, 0.5, -b.Size.Y.Offset / 2)
+	_Z.skin(b, "BackgroundColor3", "ctrl")
+	_Z.skin(b, "TextColor3", "text")
+	_Z.corner(b, 9)
+	_Z.stroke(b, "line", 1)
+	_Z.press(b, "ctrl", "ctrlHi")
+	_Z.reg(function() b.Text = tostring(_Z.S[key]) .. "  v" end)
+	_Z.track(b.MouseButton1Click:Connect(function()
+		_Z.sfx("click")
+		_Z.openSelect(text, options, _Z.S[key], function(v) _Z.S[key] = v b.Text = v .. "  v" if cb then cb(v) end end)
+	end))
+end
+function  _Z.bindRow(parent, text, key)
+	local r = _Z.row(parent, 32)
+	_Z.rlabel(r, text, 0.5, true)
+	local chip = _Z.new("TextButton", { Size = UDim2.new(0, 110, 0, 28), AutoButtonColor = false, TextSize = 11, Font = FM, Text = "" }, r)
+	chip.Position = UDim2.new(1, -chip.Size.X.Offset, 0.5, -chip.Size.Y.Offset / 2)
+	_Z.skin(chip, "BackgroundColor3", "ctrl")
+	_Z.skin(chip, "TextColor3", "text")
+	_Z.corner(chip, 9)
+	_Z.stroke(chip, "line", 1)
+	_Z.press(chip, "ctrl", "ctrlHi")
+	local function show() chip.Text = _Z.bindText(_Z.S[key]) end
+	_Z.reg(show)
+	_Z.track(chip.MouseButton1Click:Connect(function()
+		if _Z.listening then _Z.listening.show() end
+		_Z.listening = { key = key, show = show }
+		chip.Text = "press a key..."
+	end))
+end
+function  _Z.colorRow(parent, text, key)
+	local r = _Z.row(parent, 32)
+	_Z.rlabel(r, text, 0.5, true)
+	local sw = _Z.new("TextButton", { Size = UDim2.new(0, 80, 0, 26), AutoButtonColor = false, Text = "" }, r)
+	sw.Position = UDim2.new(1, -80, 0.5, -sw.Size.Y.Offset / 2)
+	_Z.corner(sw, 9)
+	_Z.stroke(sw, "rimTop", 1.5)
+	_Z.press(sw)
+	_Z.swatches[key] = sw
+	_Z.reg(function() sw.BackgroundColor3 = _Z.col(_Z.S[key]) end)
+	_Z.track(sw.MouseButton1Click:Connect(function() _Z.sfx("click") _Z.openColorPicker(text, key) end))
+end
+function  _Z.button(parent, text, primary, cb)
+	local b = _Z.new("TextButton", { Size = UDim2.new(1, 0, 0, 34), AutoButtonColor = false, Text = text, TextSize = 12, Font = FB, LayoutOrder = _Z.ord() }, parent)
+	_Z.skin(b, "BackgroundColor3", primary and "accent" or "ctrl")
+	_Z.skin(b, "TextColor3", primary and "onAccent" or "text")
+	_Z.corner(b, 10)
+	_Z.stroke(b, primary and "accent2" or "line", 1)
+	_Z.press(b, primary and "accent" or "ctrl", primary and "accent2" or "ctrlHi")
+	_Z.track(b.MouseButton1Click:Connect(function() _Z.sfx("click") cb(b) end))
+	return b
+end
+function  _Z.textbox(parent, placeholder)
+	local tb = _Z.new("TextBox", { Size = UDim2.new(1, 0, 0, 32), BorderSizePixel = 0, PlaceholderText = placeholder, Text = "", TextSize = 12,
+		Font = FM, ClearTextOnFocus = false, LayoutOrder = _Z.ord(), TextXAlignment = Enum.TextXAlignment.Left }, parent)
+	_Z.skin(tb, "BackgroundColor3", "ctrl")
+	_Z.skin(tb, "TextColor3", "text")
+	_Z.skin(tb, "PlaceholderColor3", "muted")
+	_Z.corner(tb, 10)
+	_Z.stroke(tb, "line", 1)
+	_Z.new("UIPadding", { PaddingLeft = UDim.new(0, 12) }, tb)
+	return tb
+end
+function  _Z.headerChip(head)
+	local f = _Z.new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0), Size = UDim2.new(0, 0, 0, 18), AutomaticSize = Enum.AutomaticSize.X, BorderSizePixel = 0 }, head)
+	_Z.corner(f, 9)
+	local l = _Z.new("TextLabel", { Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, Text = "", TextSize = 9, Font = FB }, f)
+	_Z.new("UIPadding", { PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9) }, l)
+	local c = { frame = f, lbl = l, role = "ctrlHi", key = "" }
+	_Z.skin(f, "BackgroundColor3", function() return c.role end)
+	_Z.skin(l, "TextColor3", function() return (c.role == "good" or c.role == "warn" or c.role == "accent") and "ink" or "text" end)
+	function c.set(key, text, role)
+		if c.key == key then return end
+		c.key, c.role = key, role or "ctrlHi"
+		l.Text = text
+		f.BackgroundColor3 = _Z.Skin.cur[c.role]
+	end
+	return c
+end
+
+ _Z.trig = { seenAt = nil, last = 0, holding = false, pressing = false }
+ _Z.aim = { locked = false, target = nil, holding = false, hit = nil }
+_Z.silent = { target = nil, holding = false }
+ 
+ _Z.loc = { wsHold = false, jpHold = false, hum = nil, ws = nil, jp = nil, jh = nil }
+
+----------------------------------------------------------------
+-- Pages
+----------------------------------------------------------------
+ _Z.pages = {}
+for _, n in ipairs(_Z.TABS) do _Z.pages[n] = _Z.newPage() end
+ 
+
+-- HOME
+do
+	local w = _Z.section(_Z.pages.Home, "Welcome", 1)
+	local dn = (_Z.lp.DisplayName ~= "" and _Z.lp.DisplayName) or _Z.lp.Name
+	_Z.txt(w, { Size = UDim2.new(1, 0, 0, 18), Text = "Hey, " .. dn, TextSize = 15, Font = FB, LayoutOrder = _Z.ord() })
+	_Z.txt(w, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true,
+		Text = _Z.isOwner and "You're signed in as the owner of this script (@" .. _Z.lp.Name .. ")." or "Signed in as @" .. _Z.lp.Name .. ".",
+		TextSize = 11, LayoutOrder = _Z.ord() }, "muted")
+	if _Z.isOwner then
+		local tag = _Z.new("Frame", { Size = UDim2.new(0, 70, 0, 20), BackgroundTransparency = 0, BorderSizePixel = 0, LayoutOrder = _Z.ord() }, w)
+		_Z.skin(tag, "BackgroundColor3", "accent2")
+		_Z.corner(tag, 7)
+		_Z.txt(tag, { Size = UDim2.new(1, 0, 1, 0), Text = "SCRIPT OWNER", TextSize = 9, Font = FB, TextXAlignment = Enum.TextXAlignment.Center }, "ink")
+	end
+
+	local q = _Z.section(_Z.pages.Home, "Quick Toggles", 1)
+	_Z.toggle(q, "Aimlock", "aimEnabled", function(on) if not on then _Z.aim.locked, _Z.aim.target = false, nil end flag("Aimlock", on) end)
+	_Z.toggle(q, "Triggerbot", "trigOn", function(on) flag("Triggerbot", on) end)
+	_Z.toggle(q, "ESP", "espOn", function(on) flag("ESP", on) end)
+	_Z.toggle(q, "Hitbox Expander", "hbeOn", function(on) if not on then _Z.HBE.restoreAll() end flag("HBE", on) end)
+
+end
+
+-- AIM
+do
+	local c = _Z.section(_Z.pages.Aim, "Aimbot", 1)
+	_Z.toggle(c, "Enable Aimbot", "aimEnabled", function(on) if not on then _Z.aim.locked, _Z.aim.target = false, nil end end)
+	_Z.bindRow(c, "Keybind", "aimBind")
+	_Z.selectRow(c, "Mode", "aimMode", { "Toggle", "Hold" })
+	_Z.toggle(c, "Sticky Aim", "aimSticky")
+	_Z.selectRow(c, "Aim Type", "aimType", { "Camera", "Mouse" })
+	_Z.txt(c, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "Camera moves your view directly. Mouse instead nudges the mouse cursor toward the target each frame, which looks less like a snap in games that read raw mouse delta.", TextSize = 11, LayoutOrder = _Z.ord() }, "muted")
+	_Z.selectRow(c, "Hit Part", "aimPart", _Z.BODY_PARTS)
+	_Z.sliderK(c, "Aim Distance (studs)", "aimDistance", 20, 2000, "%d", 5)
+	_Z.sliderK(c, "Hit Chance (%)", "aimHitChance", 1, 100, "%d%%", 1)
+	_Z.txt(c, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "Hit Chance rolls once per lock: below 100%, the aimbot occasionally lets a lock-on attempt whiff instead of tracking perfectly every time.", TextSize = 11, LayoutOrder = _Z.ord() }, "muted")
+
+	local pred = _Z.section(_Z.pages.Aim, "Prediction", 2)
+	_Z.toggle(pred, "Prediction", "aimPredict")
+	_Z.toggle(pred, "Auto Prediction", "aimAutoPredict")
+	_Z.txt(pred, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "Auto estimates lead time from distance and an assumed travel speed instead of the fixed X/Y/Z multipliers below, which this script can't know for your game's actual weapon.", TextSize = 11, LayoutOrder = _Z.ord() }, "muted")
+	_Z.sliderK(pred, "Prediction X", "aimPredictX", 0, 1, "%.3f", 0.005)
+	_Z.sliderK(pred, "Prediction Y", "aimPredictY", 0, 1, "%.3f", 0.005)
+	_Z.sliderK(pred, "Prediction Z", "aimPredictZ", 0, 1, "%.3f", 0.005)
+
+	local sm = _Z.section(_Z.pages.Aim, "Smoothing", 2)
+	_Z.sliderK(sm, "Camera Smoothing X", "aimCamSmoothX", 0, 1, "%.2f")
+	_Z.sliderK(sm, "Camera Smoothing Y", "aimCamSmoothY", 0, 1, "%.2f")
+	_Z.sliderK(sm, "Mouse Smoothing X", "aimMouseSmoothX", 0, 1, "%.2f")
+	_Z.sliderK(sm, "Mouse Smoothing Y", "aimMouseSmoothY", 0, 1, "%.2f")
+	_Z.sliderK(sm, "Mouse Sensitivity", "aimMouseSens", 0.1, 4, "%.2f")
+	_Z.txt(sm, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "Camera Smoothing applies in Camera aim type, Mouse Smoothing/Sensitivity apply in Mouse aim type.", TextSize = 11, LayoutOrder = _Z.ord() }, "muted")
+
+	local pr = _Z.section(_Z.pages.Aim, "Presets", 2)
+	_Z.button(pr, "Legit Preset", false, function()
+		_Z.S.aimCamSmoothX, _Z.S.aimCamSmoothY, _Z.S.aimFovOnly, _Z.S.aimPart, _Z.S.aimWallCheck, _Z.S.aimHitChance = 0.55, 0.55, true, "Head", true, 88
+		_Z.S.trigDelay, _Z.S.trigRate, _Z.S.trigPart, _Z.S.trigWallCheck = 90, 180, "Head", true
+		refreshAll()
+		toast("Legit preset applied", "info", "Slower and checked - blends in more")
+	end)
+	_Z.txt(pr, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "Presets only set Aim and Trigger values shown on this page; nothing is turned on for you.", TextSize = 11, LayoutOrder = _Z.ord() }, "muted")
+
+	local t = _Z.section(_Z.pages.Aim, "Targeting", 1)
+	_Z.toggle(t, "Team Check", "teamCheck")
+	_Z.toggle(t, "Ignore Friends", "ignoreFriends")
+	_Z.toggle(t, "Knock Check", "knockCheck")
+	_Z.toggle(t, "Ragdoll counts as knocked", "knockStates")
+
+	local f = _Z.section(_Z.pages.Aim, "Aimbot FOV", 1)
+	_Z.toggle(f, "Only Target Inside FOV", "aimFovOnly")
+	_Z.toggle(f, "Show FOV Circle", "fovOn")
+	_Z.sliderK(f, "FOV Radius", "fovRadius", 20, 600, "%d", 1)
+	_Z.colorRow(f, "FOV Color", "fovColor")
+	_Z.toggle(f, "Color by Triggerbot state", "fovTbColor")
+	_Z.toggle(f, "Spin FOV", "fovSpin")
+	_Z.toggle(f, "Constrain Aim to FOV", "fovConstrain")
+	_Z.txt(f, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "Constrain clamps where the aimbot actually looks to the edge of the FOV circle at most, instead of snapping straight onto the target however far outside it is.", TextSize = 11, LayoutOrder = _Z.ord() }, "muted")
+
+	local sa = _Z.section(_Z.pages.Aim, "Silent Aim", 1)
+	_Z.toggle(sa, "Enable Silent Aim", "saOn", function(on) if not on then _Z.silent.target, _Z.silent.holding = nil, false end end)
+	_Z.bindRow(sa, "Keybind", "saBind")
+	_Z.toggle(sa, "Sticky Aim", "saSticky")
+	_Z.toggle(sa, "Spoof Mouse", "saSpoofMouse")
+	_Z.selectRow(sa, "Hit Part", "saPart", _Z.BODY_PARTS)
+	_Z.sliderK(sa, "Hit Chance (%)", "saHitChance", 1, 100, "%d%%", 1)
+	_Z.txt(sa, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "Holds no camera lock. While the key is held, Silent Aim tracks the best target inside its own FOV below. Spoof Mouse additionally nudges the real mouse cursor toward the target for the instant you click, for games that read the cursor position at the moment of the shot. This can't hook a specific game's hit-registration, so it is not guaranteed to land a hit.", TextSize = 11, LayoutOrder = _Z.ord() }, "muted")
+
+	local saf = _Z.section(_Z.pages.Aim, "Silent FOV", 2)
+	_Z.toggle(saf, "Only Target Inside FOV", "saFovOnly")
+	_Z.sliderK(saf, "Silent FOV Radius", "saFovRadius", 20, 600, "%d", 1)
+	_Z.selectRow(saf, "Gun Preset", "saGunPreset", _Z.GUN_PRESETS, function(v)
+		local r = _Z.GUN_PRESET_RADIUS[v]
+		if r then _Z.S.saFovRadius = r refreshAll() end
+	end)
+	_Z.toggle(saf, "Spin FOV", "saFovSpin")
+	_Z.toggle(saf, "Constrain Aim to FOV", "saFovConstrain")
+end
+
+-- TRIGGER
+do
+	local c, head = _Z.section(_Z.pages.Trigger, "Triggerbot", 1)
+	_Z.TS = _Z.headerChip(head)
+	_Z.toggle(c, "Enable Triggerbot", "trigOn")
+	_Z.bindRow(c, "Keybind", "trigBind")
+	_Z.toggle(c, "Hold Mode (key held)", "trigHold")
+	_Z.selectRow(c, "Target Part", "trigPart", _Z.TRIG.PARTS)
+	_Z.sliderK(c, "Range from you (studs)", "trigDist", 10, 1500, "%d", 5)
+	_Z.sliderK(c, "Reaction Delay (ms)", "trigDelay", 0, 300, "%d ms", 1)
+	_Z.sliderK(c, "Fire Rate (ms)", "trigRate", 1, 500, "%d ms", 1)
+	local k = _Z.section(_Z.pages.Trigger, "Trigger Checks", 2)
+	_Z.toggle(k, "Wall Check", "trigWallCheck")
+	_Z.toggle(k, "Team Check", "trigTeamCheck")
+	_Z.selectRow(k, "Knife Check", "trigKnifeMode", _Z.KN.LIST)
+	_Z.toggle(k, "Forcefield Check", "trigFFCheck")
+	_Z.toggle(k, "Down Check", "trigDownCheck")
+	local h = _Z.section(_Z.pages.Trigger, "Hitbox Expander", 2)
+	_Z.toggle(h, "Enable HBE", "hbeOn", function(on) flag("HBE", on) end)
+	_Z.selectRow(h, "Expand Part", "hbePart", _Z.HBE_PARTS)
+	_Z.sliderK(h, "Hitbox Size (studs)", "hbeSize", 2, 40, "%d", 1)
+	_Z.sliderK(h, "Hitbox Transparency", "hbeTransp", 0, 1, "%.2f")
+	_Z.sliderK(h, "Only within (studs)", "hbeDist", 50, 1500, "%d", 10)
+	_Z.toggle(h, "Outline", "hbeOutline")
+	_Z.toggle(h, "Tint", "hbeTint")
+	_Z.colorRow(h, "Outline / Tint Color", "hbeColor")
+end
+
+-- VISUALS
+ _Z.hasDrawing = type(Drawing) == "table" and type(Drawing.new) == "function"
+do
+	local c = _Z.section(_Z.pages.Visuals, "Player ESP", 1)
+	if not _Z.hasDrawing then
+		_Z.txt(c, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "Drawing API missing: only Chams will work.", TextSize = 11, TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = _Z.ord() }, "warn")
+	end
+	_Z.toggle(c, "Enable ESP", "espOn")
+	_Z.bindRow(c, "Keybind", "espBind")
+	_Z.selectRow(c, "Box Style", "espBoxStyle", _Z.BOX_STYLES)
+	_Z.toggle(c, "Box Fill", "espFill")
+	_Z.toggle(c, "Name", "espName")
+	_Z.toggle(c, "Distance", "espDist")
+	_Z.toggle(c, "Health Bar", "espHealth")
+	_Z.toggle(c, "Health Number", "espHpText")
+	_Z.toggle(c, "Held Tool", "espTool")
+	_Z.toggle(c, "Skeleton", "espSkeleton")
+	_Z.toggle(c, "Tracers", "espTracer")
+	_Z.selectRow(c, "Tracer From", "espTracerFrom", _Z.TRACER_FROM)
+	_Z.toggle(c, "Chams", "espChams")
+	_Z.toggle(c, "Use Team Color", "espTeamColor")
+	_Z.toggle(c, "Hide Teammates", "espTeamCheck")
+	_Z.sliderK(c, "Max Distance", "espMaxDist", 100, 3000, "%d", 50)
+	_Z.sliderK(c, "Text Size", "espTextSize", 10, 20, "%d", 1)
+	_Z.sliderK(c, "Fill Opacity", "espFillAlpha", 0, 1, "%.2f")
+	local k = _Z.section(_Z.pages.Visuals, "ESP Colors", 2)
+	_Z.colorRow(k, "Box", "espBoxColor")
+	_Z.colorRow(k, "Name", "espNameColor")
+	_Z.colorRow(k, "Distance", "espDistColor")
+	_Z.colorRow(k, "Tracer", "espTracerColor")
+	_Z.colorRow(k, "Skeleton", "espSkelColor")
+	_Z.colorRow(k, "Chams Fill", "espChamFill")
+	_Z.colorRow(k, "Chams Outline", "espChamOutline")
+	local u = _Z.section(_Z.pages.Visuals, "Utility", 2)
+	_Z.selectRow(u, "Theme", "theme", _Z.THEME_NAMES, function() _Z.Skin.set(false) toast("Theme: " .. _Z.S.theme, "info") end)
+end
+
+-- LOCAL
+do
+	local w = _Z.section(_Z.pages.Local, "Walkspeed", 1)
+	_Z.toggle(w, "Enable Walkspeed", "wsOn")
+	_Z.selectRow(w, "Mode", "wsMode", { "Toggle", "Hold" })
+	_Z.bindRow(w, "Keybind", "wsBind")
+	_Z.sliderK(w, "Walkspeed", "wsValue", 16, 300, "%d", 1)
+	local j = _Z.section(_Z.pages.Local, "Jump Changer", 2)
+	_Z.toggle(j, "Enable Jump Changer", "jpOn")
+	_Z.selectRow(j, "Mode", "jpMode", { "Toggle", "Hold" })
+	_Z.bindRow(j, "Keybind", "jpBind")
+	_Z.sliderK(j, "Jump Power", "jpValue", 50, 500, "%d", 1)
+	local u = _Z.section(_Z.pages.Local, "Utility", 2)
+	_Z.toggle(u, "Anti-AFK", "afkOn")
+
+	local fl = _Z.section(_Z.pages.Local, "Rage - Fly", 1)
+	_Z.toggle(fl, "Enable Fly", "flyOn", function(on) flag("Fly", on) end)
+	_Z.selectRow(fl, "Mode", "flyMode", { "Toggle", "Hold" })
+	_Z.bindRow(fl, "Keybind", "flyBind")
+	_Z.sliderK(fl, "Fly Speed", "flySpeed", 10, 500, "%d", 5)
+	_Z.txt(fl, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "WASD moves relative to your camera, Space goes up, Shift or Ctrl goes down.", TextSize = 11, LayoutOrder = _Z.ord() }, "muted")
+
+	local ob = _Z.section(_Z.pages.Local, "Rage - Orbit", 2)
+	_Z.toggle(ob, "Enable Orbit", "orbitOn", function(on) flag("Orbit", on) end)
+	_Z.selectRow(ob, "Mode", "orbitMode", { "Toggle", "Hold" })
+	_Z.bindRow(ob, "Keybind", "orbitBind")
+	_Z.selectRow(ob, "Orbit Part", "orbitPart", _Z.BODY_PARTS)
+	_Z.sliderK(ob, "Radius (studs)", "orbitRadius", 3, 60, "%d", 1)
+	_Z.sliderK(ob, "Speed (rad/s)", "orbitSpeed", 0.2, 12, "%.1f")
+	_Z.sliderK(ob, "Height (studs)", "orbitHeight", -10, 30, "%d", 1)
+	_Z.sliderK(ob, "Target Range (studs)", "orbitDist", 20, 2000, "%d", 10)
+	_Z.toggle(ob, "Only Target Inside FOV", "orbitFovOnly")
+	_Z.txt(ob, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "Circles the player nearest your cursor. Whitelisted players, friends (if ignored) and knocked players are never picked.", TextSize = 11, LayoutOrder = _Z.ord() }, "muted")
+
+	local bt = _Z.section(_Z.pages.Local, "Rage - Bullet TP", 1)
+	_Z.toggle(bt, "Enable Bullet TP", "btpOn", function(on) flag("Bullet TP", on) end)
+	_Z.bindRow(bt, "Keybind (toggle)", "btpBind")
+	_Z.selectRow(bt, "Target Part", "btpPart", _Z.BODY_PARTS)
+	_Z.sliderK(bt, "Stay Time (ms)", "btpTime", 40, 600, "%d ms", 10)
+	_Z.sliderK(bt, "Distance From Target", "btpOffset", 2, 30, "%d", 1)
+	_Z.toggle(bt, "Only Target Inside FOV", "btpFovOnly")
+	_Z.txt(bt, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "When you click, you are moved next to the nearest target for the stay time, then put back. Whether the game counts the hit is up to the game, untested.", TextSize = 11, LayoutOrder = _Z.ord() }, "muted")
+end
+
+-- SETTINGS sub-tabs
+ _Z.Sub = { cur = "Interface", hooks = {} }
+do
+	local pgS = _Z.pages.Settings
+	local NAMES = { "Interface", "Whitelist", "Configs" }
+	pgS.scroll.Position = UDim2.new(0, 0, 0, 48)
+	pgS.scroll.Size = UDim2.new(1, 0, 1, -48)
+	local bar = _Z.new("Frame", { Size = UDim2.new(1, -12, 0, 38), Position = UDim2.new(0, 2, 0, 2), BorderSizePixel = 0 }, pgS.group)
+	_Z.skin(bar, "BackgroundColor3", "top")
+	_Z.corner(bar, 19)
+	_Z.rim(bar, 1.1)
+	local ind = _Z.new("Frame", { Size = UDim2.new(1 / #NAMES, -6, 1, -8), Position = UDim2.new(0, 3, 0, 4), BorderSizePixel = 0 }, bar)
+	_Z.skin(ind, "BackgroundColor3", "ctrlHi")
+	_Z.corner(ind, 15)
+	_Z.rim(ind, 1.1)
+	local btns = {}
+	for i, n in ipairs(NAMES) do
+		local b = _Z.new("TextButton", { Size = UDim2.new(1 / #NAMES, 0, 1, 0), Position = UDim2.new((i - 1) / #NAMES, 0, 0, 0), BackgroundTransparency = 1, Text = n, TextSize = 12, Font = FB, ZIndex = 2 }, bar)
+		_Z.skin(b, "TextColor3", function() return _Z.Sub.cur == n and "text" or "muted" end)
+		btns[n] = b
+		_Z.track(b.MouseButton1Click:Connect(function() _Z.sfx("click") _Z.Sub.set(n) end))
+	end
+	_Z.Sub.set = function(name, instant)
+		_Z.Sub.cur = name
+		local idx = table.find(NAMES, name) or 1
+		local p = UDim2.new((idx - 1) / #NAMES, 3, 0, 4)
+		if instant then ind.Position = p else _Z.tw(ind, { Position = p }, 0.35, ES.Back) end
+		for n, b in pairs(btns) do _Z.tw(b, { TextColor3 = _Z.Skin.cur[n == name and "text" or "muted"] }, 0.2) end
+		for _, en in ipairs(pgS.cards) do if en.sub then en.card.Visible = (en.sub == name) end end
+		pgS.target = 0
+		pgS.scroll.CanvasPosition = Vector2.new(0, 0)
+		if not instant then pgS.body.Position = UDim2.new(0, 28, 0, 0) _Z.tw(pgS.body, { Position = UDim2.new() }, 0.32) end
+		local hook = _Z.Sub.hooks[name]
+		if hook then hook() end
+	end
+	_Z.Sub.section = function(sub, title, colN)
+		local card, head = _Z.section(pgS, title, colN)
+		pgS.cards[#pgS.cards].sub = sub
+		card.Visible = (sub == _Z.Sub.cur)
+		return card, head
+	end
+end
+
+local plListCard, plFilter, plCount
+function  _Z.whitelistCount() local n = 0 for _ in pairs(_Z.S.whitelist) do n += 1 end return n end
+rebuildPlayers = function()
+	if not plListCard then return end
+	for _, ch in ipairs(plListCard:GetChildren()) do if ch:GetAttribute("pr") then ch:Destroy() end end
+	local filter = (plFilter and plFilter.Text or ""):lower()
+	local list = {}
+	for _, p in ipairs(_Z.Players:GetPlayers()) do
+		if p ~= _Z.lp and (filter == "" or p.Name:lower():find(filter, 1, true) or p.DisplayName:lower():find(filter, 1, true)) then list[#list + 1] = p end
+	end
+	table.sort(list, function(a, b) return a.DisplayName:lower() < b.DisplayName:lower() end)
+	if plCount then plCount.Text = "Whitelisted: " .. _Z.whitelistCount() .. "   |   In server: " .. #list end
+	if #list == 0 then
+		local e = _Z.txt(plListCard, { Size = UDim2.new(1, 0, 0, 28), Text = "No players found", TextSize = 11, LayoutOrder = 1 }, "muted")
+		e:SetAttribute("pr", true)
+	end
+	for idx, p in ipairs(list) do
+		local r = _Z.new("Frame", { Size = UDim2.new(1, 0, 0, 48), BorderSizePixel = 0, LayoutOrder = idx + 1 }, plListCard)
+		_Z.skin(r, "BackgroundColor3", "ctrl")
+		r:SetAttribute("pr", true)
+		_Z.corner(r, 12)
+		local av = _Z.new("ImageLabel", { Size = UDim2.new(0, 36, 0, 36), Position = UDim2.new(0, 6, 0.5, -18), BorderSizePixel = 0, Image = "rbxthumb://type=AvatarHeadShot&id=" .. p.UserId .. "&w=150&h=150" }, r)
+		_Z.skin(av, "BackgroundColor3", "card")
+		_Z.corner(av, 18)
+		_Z.txt(r, { Size = UDim2.new(1, -140, 0, 18), Position = UDim2.new(0, 50, 0, 7), Text = p.DisplayName, TextSize = 12, Font = FB, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd })
+		_Z.txt(r, { Size = UDim2.new(1, -140, 0, 14), Position = UDim2.new(0, 50, 0, 25), Text = "@" .. p.Name, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, "muted")
+		local b = _Z.new("TextButton", { Size = UDim2.new(0, 84, 0, 28), Position = UDim2.new(1, -92, 0.5, -14), AutoButtonColor = false, TextSize = 10, Font = FB, Text = "" }, r)
+		_Z.corner(b, 9)
+		local function style()
+			local on = _Z.isWhitelisted(p)
+			b.Text = on and "Whitelisted" or "Whitelist"
+			b.BackgroundColor3 = on and _Z.Skin.cur.good:Lerp(BLACK, 0.65) or _Z.Skin.cur.card
+			b.TextColor3 = on and _Z.Skin.cur.good or _Z.Skin.cur.muted
+		end
+		style()
+		_Z.press(b)
+		_Z.track(b.MouseButton1Click:Connect(function()
+			local id = tostring(p.UserId)
+			if _Z.S.whitelist[id] then _Z.S.whitelist[id] = nil else _Z.S.whitelist[id] = true end
+			style()
+			_Z.sfx(_Z.S.whitelist[id] and "on" or "off")
+			toast(p.DisplayName, _Z.S.whitelist[id] and "on" or "off", _Z.S.whitelist[id] and "Added to whitelist" or "Removed from whitelist")
+			if _Z.S.whitelist[id] and _Z.aim.target and _Z.Players:GetPlayerFromCharacter(_Z.aim.target) == p then _Z.aim.target = nil _Z.aim.locked = false end
+			if plCount then plCount.Text = "Whitelisted: " .. _Z.whitelistCount() .. "   |   In server: " .. #list end
+		end))
+	end
+end
+
+local cfgStatus, cfgListCard
+function  _Z.setStatus(t, kind)
+	if kind == "good" or kind == "bad" then toast(t, kind == "good" and "on" or "error") end
+	if cfgStatus then
+		cfgStatus.Text = t
+		cfgStatus.TextColor3 = kind == "good" and _Z.Skin.cur.good or kind == "bad" and _Z.Skin.cur.bad or _Z.Skin.cur.muted
+	end
+end
+function  _Z.saveCfg(name)
+	if not _Z.hasFS then return false, "file functions unavailable in this executor" end
+	_Z.ensureFolder()
+	local ok, err = pcall(writefile, _Z.cfgPath(name), _Z.HttpService:JSONEncode(_Z.snapshot()))
+	return ok, ok and "saved" or tostring(err)
+end
+function  _Z.afterApply()
+	refreshAll()
+	applyLayout()
+	_Z.Skin.set(false)
+	_Z.Snd.applyToastPos()
+end
+rebuildCfgs = function()
+	if not cfgListCard then return end
+	for _, ch in ipairs(cfgListCard:GetChildren()) do if ch:GetAttribute("cr") then ch:Destroy() end end
+	local names = _Z.listCfgs()
+	if #names == 0 then
+		local e = _Z.txt(cfgListCard, { Size = UDim2.new(1, 0, 0, 24), Text = "No saved profiles yet", TextSize = 11, LayoutOrder = 1 }, "muted")
+		e:SetAttribute("cr", true)
+	end
+	for i, n in ipairs(names) do
+		local r = _Z.new("Frame", { Size = UDim2.new(1, 0, 0, 40), BorderSizePixel = 0, LayoutOrder = i + 1 }, cfgListCard)
+		_Z.skin(r, "BackgroundColor3", "ctrl")
+		r:SetAttribute("cr", true)
+		_Z.corner(r, 12)
+		_Z.stroke(r, "line", 1)
+		_Z.txt(r, { Size = UDim2.new(1, -176, 1, 0), Position = UDim2.new(0, 12, 0, 0), Text = n, Font = FB, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd })
+		local function mini(text, x, role, hover, cb)
+			local b = _Z.new("TextButton", { Size = UDim2.new(0, 48, 0, 28), Position = UDim2.new(1, x, 0.5, -14), AutoButtonColor = false, Text = text, TextSize = 11, Font = FB }, r)
+			_Z.skin(b, "BackgroundColor3", role)
+			_Z.skin(b, "TextColor3", role == "accent" and "onAccent" or "text")
+			_Z.corner(b, 9)
+			_Z.press(b, role, hover)
+			_Z.track(b.MouseButton1Click:Connect(function() _Z.sfx("click") cb(b) end))
+			return b
+		end
+		mini("Load", -162, "accent", "accent2", function()
+			local ok, raw = pcall(readfile, _Z.cfgPath(n))
+			local ok2, dec = false, nil
+			if ok then ok2, dec = pcall(function() return _Z.HttpService:JSONDecode(raw) end) end
+			if ok2 and type(dec) == "table" then
+				_Z.applyCfg(dec)
+				_Z.afterApply()
+				_Z.setStatus("Loaded '" .. n .. "'", "good")
+			else
+				_Z.setStatus("Could not read '" .. n .. "'", "bad")
+			end
+		end)
+		mini("Save", -110, "ctrlHi", "line", function()
+			local ok, msg = _Z.saveCfg(n)
+			_Z.setStatus(ok and ("Overwrote '" .. n .. "'") or ("Failed: " .. msg), ok and "good" or "bad")
+		end)
+		local armedAt = 0
+		mini("Del", -58, "ctrlHi", "bad", function(b)
+			if os.clock() - armedAt < 2 then
+				if type(delfile) == "function" and pcall(delfile, _Z.cfgPath(n)) then
+					_Z.setStatus("Deleted '" .. n .. "'", "good")
+					rebuildCfgs()
+				else
+					_Z.setStatus("delfile unavailable / failed", "bad")
+				end
+			else
+				armedAt = os.clock()
+				b.Text = "Sure?"
+				task.delay(2, function() if not killed and b.Parent then b.Text = "Del" end end)
+			end
+		end)
+	end
+end
+do
+	local w = _Z.Sub.section("Interface", "Window", 1)
+	_Z.toggle(w, "Lock UI Position", "lockUi")
+	_Z.bindRow(w, "Toggle UI", "menuBind")
+	_Z.button(w, "Reset UI Position", false, function() _Z.tgtXY(0, 0) toast("UI position reset", "info") end)
+
+	local ap = _Z.Sub.section("Interface", "Appearance", 1)
+	_Z.selectRow(ap, "Layout", "layout", { "Landscape", "Portrait" }, function() applyLayout() end)
+	_Z.sliderK(ap, "UI Scale", "uiScale", 0.6, 1.2, "%.2f", nil, function() _Z.openScale.Scale = _Z.fitK() end)
+	_Z.toggle(ap, "Active Features HUD", "hud")
+	_Z.toggle(ap, "Profile Chip", "chip")
+
+	local nt = _Z.Sub.section("Interface", "Notifications", 2)
+	_Z.toggle(nt, "Enable Notifications", "toasts")
+	_Z.selectRow(nt, "Position", "toastPos", _Z.TOAST_POS, function() _Z.Snd.applyToastPos() toast("Notifications appear here", "info", nil, true) end)
+	_Z.sliderK(nt, "Duration", "toastDur", 1, 8, "%d s", 1)
+	_Z.sliderK(nt, "Max On Screen", "toastMax", 1, 8, "%d", 1)
+	_Z.button(nt, "Test Notifications", true, function()
+		toast("Aimlock", "on", "Enabled", true)
+		task.delay(0.2, function() if not killed then toast("Triggerbot", "off", "Disabled", true) end end)
+		task.delay(0.4, function() if not killed then toast("Heads up", "warn", "No target in range", true) end end)
+		task.delay(0.6, function() if not killed then toast("Something went wrong", "error", "This is only a test", true) end end)
+	end)
+
+	local ss = _Z.Sub.section("Interface", "Session", 2)
+	local confirmAt = 0
+	_Z.button(ss, "Unload Auxila", false, function(b)
+		if os.clock() - confirmAt < 3 then
+			unload()
+		else
+			confirmAt = os.clock()
+			b.Text = "Click again to confirm"
+			b.BackgroundColor3 = _Z.Skin.cur.bad:Lerp(BLACK, 0.5)
+			task.delay(3, function() if not killed and b.Parent then b.Text = "Unload Auxila" b.BackgroundColor3 = _Z.Skin.cur.ctrl end end)
+		end
+	end)
+	_Z.txt(ss, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "Nothing here auto-saves. Unload or re-run the script and every setting is back to blank defaults unless you Load a profile below.", TextSize = 11, LayoutOrder = _Z.ord() }, "muted")
+
+	local c = _Z.Sub.section("Whitelist", "Players", 1)
+	plCount = _Z.txt(c, { Size = UDim2.new(1, 0, 0, 16), Text = "", TextSize = 11, Font = FB, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = _Z.ord() })
+	plFilter = _Z.textbox(c, "Search display name or username...")
+	_Z.track(plFilter:GetPropertyChangedSignal("Text"):Connect(function() rebuildPlayers() end))
+	_Z.button(c, "Clear Whitelist", false, function() _Z.S.whitelist = {} rebuildPlayers() toast("Whitelist cleared", "info") end)
+	plListCard = _Z.Sub.section("Whitelist", "Players In Server", 2)
+
+	local sess = _Z.Sub.section("Configs", "Session", 1)
+	_Z.button(sess, "Reset All Settings to Default", false, function()
+		_Z.applyCfg(_Z.DEFAULTS)
+		_Z.afterApply()
+		_Z.setStatus("Settings reset to defaults", "good")
+	end)
+	cfgStatus = _Z.txt(sess, { Size = UDim2.new(1, 0, 0, 16), Text = _Z.hasFS and "Ready" or "File functions unavailable in this executor", TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = _Z.ord() }, "muted")
+
+	local nw = _Z.Sub.section("Configs", "New Profile", 1)
+	local nameBox = _Z.textbox(nw, "Profile name...")
+	_Z.button(nw, "Create Profile", true, function()
+		local n = _Z.sanitize(nameBox.Text)
+		if n == "" then _Z.setStatus("Type a profile name first", "bad") return end
+		for _, e2 in ipairs(_Z.listCfgs()) do
+			if e2:lower() == n:lower() then _Z.setStatus("'" .. n .. "' already exists, use its Save button", "bad") return end
+		end
+		local ok, msg = _Z.saveCfg(n)
+		_Z.setStatus(ok and ("Created '" .. n .. "'") or ("Failed: " .. msg), ok and "good" or "bad")
+		if ok then nameBox.Text = "" rebuildCfgs() end
+	end)
+
+	local sh = _Z.Sub.section("Configs", "Share", 1)
+	local pasteBox = _Z.textbox(sh, "Paste profile text here...")
+	_Z.button(sh, "Copy Current Settings", false, function()
+		if type(setclipboard) == "function" then
+			local ok = pcall(setclipboard, _Z.HttpService:JSONEncode(_Z.snapshot()))
+			_Z.setStatus(ok and "Copied to clipboard" or "Clipboard copy failed", ok and "good" or "bad")
+		else
+			pasteBox.Text = _Z.HttpService:JSONEncode(_Z.snapshot())
+			_Z.setStatus("No clipboard function: text placed in the box", "muted")
+		end
+	end)
+	_Z.button(sh, "Import From Box", false, function()
+		local ok, dec = pcall(function() return _Z.HttpService:JSONDecode(pasteBox.Text) end)
+		if ok and type(dec) == "table" then
+			_Z.applyCfg(dec)
+			_Z.afterApply()
+			_Z.setStatus("Imported profile", "good")
+		else
+			_Z.setStatus("That text is not a valid profile", "bad")
+		end
+	end)
+
+	cfgListCard = _Z.Sub.section("Configs", "Saved Profiles", 2)
+	_Z.Sub.hooks.Whitelist = rebuildPlayers
+	_Z.Sub.hooks.Configs = rebuildCfgs
+	_Z.Sub.set("Interface", true)
+end
+
+refreshAll = function()
+	for _, f in ipairs(_Z.refreshers) do f() end
+	rebuildPlayers()
+end
+
+----------------------------------------------------------------
+-- Layout + tabs
+----------------------------------------------------------------
+applyLayout = function()
+	local d = _Z.LAY[_Z.S.layout]
+	_Z.Cols.two = (_Z.S.layout == "Landscape")
+	_Z.shell.Size = UDim2.new(0, d.w, 0, d.h)
+	for _, p in pairs(_Z.pages) do _Z.placeCards(p) end
+	_Z.openScale.Scale = _Z.fitK()
+end
+ _Z.tabToken = 0
+setTab = function(name, instant)
+	if name == _Z.currentTab then return end
+	_Z.closeModal()
+	_Z.tabToken += 1
+	local tok = _Z.tabToken
+	local oldName = _Z.currentTab
+	_Z.currentTab = name
+	local idx = tabIndex[name]
+	local oldIdx = oldName and tabIndex[oldName] or idx
+	local dir = idx >= oldIdx and 1 or -1
+	local np = _Z.pages[name]
+	local btn = tabButtons[name]
+	local function placeHighlight(snap)
+		local pos = UDim2.new(0, btn.AbsolutePosition.X - _Z.tabStrip.AbsolutePosition.X + _Z.tabStrip.CanvasPosition.X, 0, 5)
+		local size = UDim2.new(0, btn.AbsoluteSize.X, 0, 34)
+		if snap then _Z.tabHighlight.Position, _Z.tabHighlight.Size = pos, size
+		else _Z.tw(_Z.tabHighlight, { Position = pos, Size = size }, 0.32, ES.Back) end
+	end
+	if btn.AbsoluteSize.X <= 0 then
+		-- first frame: the tab strip hasn't laid out its buttons yet, so AbsolutePosition/AbsoluteSize are still stale
+		-- zeros. task.defer alone isn't enough here - it can still run before the UI layout engine has actually
+		-- measured the new buttons, which is what left the highlight stuck near the left edge. Wait for real
+		-- rendered frames (up to 10) until the button reports a real size, then snap into place.
+		task.spawn(function()
+			for _ = 1, 10 do
+				if not _Z.tabHighlight.Parent then return end
+				if btn.AbsoluteSize.X > 0 then break end
+				_Z.RunService.RenderStepped:Wait()
+			end
+			if _Z.tabHighlight.Parent then placeHighlight(true) end
+		end)
+	else
+		placeHighlight(instant)
+	end
+	if instant then
+		np.group.Visible, np.group.GroupTransparency, np.group.Position = true, 0, UDim2.new()
+	else
+		np.group.Position = UDim2.new(0, 36 * dir, 0, 0)
+		np.group.GroupTransparency = 1
+		np.group.Visible = true
+		_Z.tw(np.group, { Position = UDim2.new(), GroupTransparency = 0 }, 0.34)
+		if oldName then _Z.tw(_Z.pages[oldName].group, { Position = UDim2.new(0, -36 * dir, 0, 0), GroupTransparency = 1 }, 0.2) end
+		task.delay(0.36, function()
+			if _Z.tabToken ~= tok then return end
+			for n, p in pairs(_Z.pages) do if n ~= _Z.currentTab then p.group.Visible = false p.group.Position = UDim2.new() end end
+		end)
+	end
+	for n, b in pairs(tabButtons) do
+		local c = _Z.Skin.cur[n == name and "text" or "muted"]
+		if instant then b.TextColor3 = c else _Z.tw(b, { TextColor3 = c }, 0.2) end
+	end
+	if name == "Settings" then
+		local hook = _Z.Sub.hooks[_Z.Sub.cur]
+		if hook then hook() end
+	end
+end
+for n, b in pairs(tabButtons) do
+	_Z.track(b.MouseButton1Click:Connect(function() if _Z.Auth.ok then _Z.sfx("click") setTab(n) end end))
+end
+
+----------------------------------------------------------------
+-- FOV circle + ESP
+----------------------------------------------------------------
+-- two independent circles: Aimbot FOV (fov*) and Silent FOV (sfov*), each with its own radius/color/spin
+local fovDraw, fovFrame, fovStroke, fovStrokeGrad, fovSpinDraw
+local sfovDraw, sfovFrame, sfovStroke, sfovStrokeGrad, sfovSpinDraw
+if _Z.hasDrawing then
+	pcall(function()
+		fovDraw = Drawing.new("Circle")
+		fovDraw.Thickness, fovDraw.NumSides, fovDraw.Filled, fovDraw.Visible = 1.5, 64, false, false
+		fovSpinDraw = Drawing.new("Line")
+		fovSpinDraw.Thickness, fovSpinDraw.Visible = 2, false
+		sfovDraw = Drawing.new("Circle")
+		sfovDraw.Thickness, sfovDraw.NumSides, sfovDraw.Filled, sfovDraw.Visible = 1.5, 64, false, false
+		sfovSpinDraw = Drawing.new("Line")
+		sfovSpinDraw.Thickness, sfovSpinDraw.Visible = 2, false
+	end)
+end
+if not fovDraw then
+	fovFrame = _Z.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false }, _Z.gui)
+	_Z.new("UICorner", { CornerRadius = UDim.new(1, 0) }, fovFrame)
+	fovStroke = _Z.new("UIStroke", { Thickness = 1.5, Color = WHITE }, fovFrame)
+	fovStrokeGrad = _Z.new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.85, 0), NumberSequenceKeypoint.new(1, 0.85) }) }, fovStroke)
+	sfovFrame = _Z.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false }, _Z.gui)
+	_Z.new("UICorner", { CornerRadius = UDim.new(1, 0) }, sfovFrame)
+	sfovStroke = _Z.new("UIStroke", { Thickness = 1.5, Color = WHITE }, sfovFrame)
+	sfovStrokeGrad = _Z.new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.85, 0), NumberSequenceKeypoint.new(1, 0.85) }) }, sfovStroke)
+end
+local function fovColor()
+	if _Z.S.fovTbColor then
+		local active = _Z.S.trigOn and (not _Z.S.trigHold or _Z.trig.holding)
+		return active and _Z.Skin.cur.good or _Z.Skin.cur.bad
+	end
+	return _Z.col(_Z.S.fovColor)
+end
+ _Z.dummyMT = { __newindex = function() end }
+function  _Z.mkDraw(class, props)
+	if _Z.hasDrawing then
+		local ok, d = pcall(Drawing.new, class)
+		if ok and d then
+			for k, v in pairs(props) do pcall(function() d[k] = v end) end
+			return d
+		end
+	end
+	return setmetatable({ Remove = function() end }, _Z.dummyMT)
+end
+ _Z.ESP = { ents = {}, frame = 0 }
+ _Z.R15_BONES = { { "Head", "UpperTorso" }, { "UpperTorso", "LowerTorso" }, { "UpperTorso", "LeftUpperArm" }, { "LeftUpperArm", "LeftLowerArm" },
+	{ "LeftLowerArm", "LeftHand" }, { "UpperTorso", "RightUpperArm" }, { "RightUpperArm", "RightLowerArm" }, { "RightLowerArm", "RightHand" },
+	{ "LowerTorso", "LeftUpperLeg" }, { "LeftUpperLeg", "LeftLowerLeg" }, { "LeftLowerLeg", "LeftFoot" },
+	{ "LowerTorso", "RightUpperLeg" }, { "RightUpperLeg", "RightLowerLeg" }, { "RightLowerLeg", "RightFoot" } }
+ _Z.R6_BONES = { { "Head", "Torso" }, { "Torso", "Left Arm" }, { "Torso", "Right Arm" }, { "Torso", "Left Leg" }, { "Torso", "Right Leg" } }
+function _Z.ESP.get(p)
+	local e = _Z.ESP.ents[p]
+	if not e then e = { d = {}, f = {} } _Z.ESP.ents[p] = e end
+	return e
+end
+function  _Z.dobj(e, key, class, props)
+	local d = e.d[key]
+	if not d then d = _Z.mkDraw(class, props) e.d[key] = d end
+	e.f[key] = _Z.ESP.frame
+	return d
+end
+function  _Z.dline(e, key, a, b, color, thick)
+	local l = _Z.dobj(e, key, "Line", { Thickness = thick or 1.5 })
+	l.From, l.To, l.Color, l.Thickness, l.Visible = a, b, color, thick or 1.5, not _Z.Auth.panicHide
+end
+function  _Z.dtext(e, key, str, pos, color, size)
+	local t = _Z.dobj(e, key, "Text", { Center = true, Outline = true })
+	t.Text, t.Position, t.Color, t.Size, t.Visible = str, pos, color, size, not _Z.Auth.panicHide
+end
+function  _Z.dsquare(e, key, pos, size, color, filled, alpha, thick)
+	local s = _Z.dobj(e, key, "Square", { Thickness = thick or 1.5 })
+	s.Position, s.Size, s.Color, s.Filled, s.Transparency, s.Visible = pos, size, color, filled, alpha or 1, not _Z.Auth.panicHide
+end
+function _Z.ESP.hideUnused(e)
+	for k, d in pairs(e.d) do if e.f[k] ~= _Z.ESP.frame and d.Visible then d.Visible = false end end
+end
+function _Z.ESP.chams(e, ch, on)
+	pcall(function()
+		if on and not _Z.Auth.panicHide then
+			if not e.h or not e.h.Parent then e.h = _Z.new("Highlight", { DepthMode = Enum.HighlightDepthMode.AlwaysOnTop, FillTransparency = 0.55, OutlineTransparency = 0 }, _Z.gui) end
+			if e.h.Adornee ~= ch then e.h.Adornee = ch end
+			e.h.FillColor, e.h.OutlineColor, e.h.Enabled = _Z.col(_Z.S.espChamFill), _Z.col(_Z.S.espChamOutline), true
+		elseif e.h then
+			e.h.Enabled = false
+		end
+	end)
+end
+function _Z.ESP.remove(p)
+	local e = _Z.ESP.ents[p]
+	if not e then return end
+	for _, d in pairs(e.d) do pcall(function() d:Remove() end) end
+	if e.h then pcall(function() e.h:Destroy() end) end
+	_Z.ESP.ents[p] = nil
+end
+function  _Z.updateEsp()
+	_Z.ESP.frame += 1
+	local c, lr = _Z.cam(), _Z.localRoot()
+	local vs, mouse = c.ViewportSize, _Z.UIS:GetMouseLocation()
+	for _, p in ipairs(_Z.Players:GetPlayers()) do
+		if p ~= _Z.lp then
+			local e = _Z.ESP.get(p)
+			local ch = p.Character
+			local cham = false
+			if _Z.S.espOn and not _Z.Auth.panicHide and not _Z.isWhitelisted(p) and _Z.aliveChar(ch) and not (_Z.S.espTeamCheck and p.Team ~= nil and p.Team == _Z.lp.Team) then
+				local root = ch.HumanoidRootPart
+				local dist = lr and (root.Position - lr.Position).Magnitude or 0
+				if dist <= _Z.S.espMaxDist then
+					cham = _Z.S.espChams
+					local head = ch:FindFirstChild("Head") or root
+					local top, v1 = c:WorldToViewportPoint(head.Position + Vector3.new(0, 0.9, 0))
+					local bot, v2 = c:WorldToViewportPoint(root.Position - Vector3.new(0, 3, 0))
+					if v1 and v2 and top.Z > 0 and bot.Z > 0 then
+						local h = math.max(8, math.abs(bot.Y - top.Y))
+						local w = h * 0.55
+						local cx, ty = (top.X + bot.X) / 2, math.min(top.Y, bot.Y)
+						local x0 = cx - w / 2
+						local teamC = (_Z.S.espTeamColor and p.Team ~= nil) and p.TeamColor.Color or nil
+						local boxC = teamC or _Z.col(_Z.S.espBoxColor)
+						local size = _Z.S.espTextSize
+						if _Z.S.espFill then _Z.dsquare(e, "fill", Vector2.new(x0, ty), Vector2.new(w, h), boxC, true, _Z.S.espFillAlpha, 1) end
+						if _Z.S.espBoxStyle == "Full" then
+							_Z.dsquare(e, "box", Vector2.new(x0, ty), Vector2.new(w, h), boxC, false, 1, 1.5)
+						elseif _Z.S.espBoxStyle == "Corner" then
+							local len = math.max(4, math.min(w, h) * 0.28)
+							local x1, y1 = x0 + w, ty + h
+							_Z.dline(e, "c1", Vector2.new(x0, ty), Vector2.new(x0 + len, ty), boxC)
+							_Z.dline(e, "c2", Vector2.new(x0, ty), Vector2.new(x0, ty + len), boxC)
+							_Z.dline(e, "c3", Vector2.new(x1, ty), Vector2.new(x1 - len, ty), boxC)
+							_Z.dline(e, "c4", Vector2.new(x1, ty), Vector2.new(x1, ty + len), boxC)
+							_Z.dline(e, "c5", Vector2.new(x0, y1), Vector2.new(x0 + len, y1), boxC)
+							_Z.dline(e, "c6", Vector2.new(x0, y1), Vector2.new(x0, y1 - len), boxC)
+							_Z.dline(e, "c7", Vector2.new(x1, y1), Vector2.new(x1 - len, y1), boxC)
+							_Z.dline(e, "c8", Vector2.new(x1, y1), Vector2.new(x1, y1 - len), boxC)
+						end
+						if _Z.S.espName then _Z.dtext(e, "name", (p.DisplayName ~= "" and p.DisplayName) or p.Name, Vector2.new(cx, ty - size - 4), _Z.col(_Z.S.espNameColor), size) end
+						local ly = ty + h + 2
+						if _Z.S.espDist then
+							_Z.dtext(e, "dist", math.floor(dist + 0.5) .. " studs", Vector2.new(cx, ly), _Z.col(_Z.S.espDistColor), size - 1)
+							ly += size
+						end
+						if _Z.S.espTool then
+							local tool = ch:FindFirstChildOfClass("Tool")
+							if tool then _Z.dtext(e, "tool", tool.Name, Vector2.new(cx, ly), _Z.col(_Z.S.espNameColor), size - 1) end
+						end
+						local hum = ch:FindFirstChildOfClass("Humanoid")
+						if _Z.S.espHealth and hum and hum.MaxHealth > 0 then
+							local f = math.clamp(hum.Health / hum.MaxHealth, 0, 1)
+							local hc = Color3.fromRGB(255, 70, 70):Lerp(Color3.fromRGB(70, 255, 110), f)
+							_Z.dsquare(e, "hpbg", Vector2.new(x0 - 7, ty - 1), Vector2.new(4, h + 2), BLACK, true, 0.6, 1)
+							_Z.dsquare(e, "hp", Vector2.new(x0 - 6, ty + h * (1 - f)), Vector2.new(2, h * f), hc, true, 1, 1)
+							if _Z.S.espHpText then _Z.dtext(e, "hptxt", tostring(math.floor(hum.Health + 0.5)), Vector2.new(x0 - 18, ty + h * (1 - f) - size / 2), hc, size - 2) end
+						end
+						if _Z.S.espTracer then
+							local from = _Z.S.espTracerFrom == "Center" and Vector2.new(vs.X / 2, vs.Y / 2) or _Z.S.espTracerFrom == "Mouse" and mouse or Vector2.new(vs.X / 2, vs.Y)
+							_Z.dline(e, "tracer", from, Vector2.new(cx, ty + h), teamC or _Z.col(_Z.S.espTracerColor), 1)
+						end
+						if _Z.S.espSkeleton then
+							local bones = ch:FindFirstChild("UpperTorso") and _Z.R15_BONES or _Z.R6_BONES
+							for bi, pair in ipairs(bones) do
+								local a, b = ch:FindFirstChild(pair[1]), ch:FindFirstChild(pair[2])
+								if a and b then
+									local pa, oa = c:WorldToViewportPoint(a.Position)
+									local pb, ob = c:WorldToViewportPoint(b.Position)
+									if oa and ob and pa.Z > 0 and pb.Z > 0 then _Z.dline(e, "s" .. bi, Vector2.new(pa.X, pa.Y), Vector2.new(pb.X, pb.Y), _Z.col(_Z.S.espSkelColor), 1.2) end
+								end
+							end
+						end
+					end
+				end
+			end
+			_Z.ESP.chams(e, ch, cham)
+			_Z.ESP.hideUnused(e)
+		end
+	end
+end
+
+----------------------------------------------------------------
+-- Aimlock, click, Triggerbot, HBE, Local
+----------------------------------------------------------------
+local mouseMoveWarned = false
+local function mouseMoveToward(dx, dy)
+	if type(mousemoverel) == "function" then
+		pcall(mousemoverel, dx, dy)
+		return true
+	end
+	return false
+end
+-- yaw/pitch of a look-direction vector, used so Camera Smoothing X/Y can ease at two different rates
+-- instead of one shared CFrame:Lerp alpha, which only has a single speed for every axis at once
+local function lookAngles(v)
+	return Vector2.new(math.atan2(v.X, -v.Z), math.asin(math.clamp(v.Y, -1, 1)))
+end
+
+function  _Z.stepAim(dt)
+	if killed or not _Z.Auth.ok then return end
+	local c = _Z.cam()
+	if not _Z.aliveChar(_Z.lp.Character) then _Z.aim.locked, _Z.aim.target, _Z.aim.hit = false, nil, nil return end
+	local active = _Z.S.aimEnabled and ((_Z.S.aimMode == "Toggle" and _Z.aim.locked) or (_Z.S.aimMode == "Hold" and _Z.aim.holding))
+	if not active then _Z.aim.target, _Z.aim.hit = nil, nil return end
+
+	if _Z.aim.target then
+		local p = _Z.Players:GetPlayerFromCharacter(_Z.aim.target)
+		local lr = _Z.localRoot()
+		local tooFar = lr and (_Z.aim.target.HumanoidRootPart.Position - lr.Position).Magnitude > _Z.S.aimDistance
+		local invalid = not _Z.validTarget(p) or tooFar
+		if invalid or not _Z.S.aimSticky then
+			if invalid and p and _Z.aliveChar(_Z.aim.target) and _Z.S.knockCheck and _Z.isKnocked(_Z.aim.target, _Z.S.knockStates) then toast("Aimlock", "warn", "Target knocked") end
+			_Z.aim.target, _Z.aim.hit = nil, nil
+			if invalid and _Z.S.aimMode == "Toggle" then _Z.aim.locked = false return end
+		end
+	end
+	if not _Z.aim.target then
+		local tgt = _Z.acquire()
+		if not tgt then if _Z.S.aimMode == "Toggle" then _Z.aim.locked = false end return end
+		_Z.aim.target, _Z.aim.hit = tgt, nil
+	end
+	if _Z.aim.hit == nil then _Z.aim.hit = _Z.rollHit("aimHitChance") end
+	if not _Z.aim.hit then return end -- this lock rolled a miss: hold the lock but don't move the view/mouse
+
+	local m = _Z.UIS:GetMouseLocation()
+	local part = _Z.partFor(_Z.aim.target, _Z.S.aimPart, m)
+	if not part then return end
+	if _Z.S.aimWallCheck and not _Z.visibleFromCam(part, _Z.aim.target) then return end
+
+	local pos = part.Position
+	if _Z.S.aimPredict then
+		local root = _Z.aim.target:FindFirstChild("HumanoidRootPart")
+		if root then
+			local v = root.AssemblyLinearVelocity
+			if _Z.S.aimAutoPredict then
+				local dist = (pos - c.CFrame.Position).Magnitude
+				pos = pos + v * (dist / _Z.CONST.AUTO_PROJECTILE_SPEED)
+			else
+				pos = pos + Vector3.new(v.X * _Z.S.aimPredictX, v.Y * _Z.S.aimPredictY, v.Z * _Z.S.aimPredictZ)
+			end
+		end
+	end
+
+	if _Z.S.fovConstrain and _Z.S.fovOn then
+		local sp, on = c:WorldToViewportPoint(pos)
+		if on and sp.Z > 0 then
+			local clamped = _Z.fovClampPoint(Vector2.new(sp.X, sp.Y), m, _Z.S.fovRadius)
+			if clamped.X ~= sp.X or clamped.Y ~= sp.Y then
+				local ray = c:ViewportPointToRay(clamped.X, clamped.Y)
+				pos = ray.Origin + ray.Direction.Unit * (pos - c.CFrame.Position).Magnitude
+			end
+		end
+	end
+
+	if _Z.S.aimType == "Mouse" then
+		local sp, on = c:WorldToViewportPoint(pos)
+		if on and sp.Z > 0 then
+			local center = c.ViewportSize * 0.5
+			local dx, dy = sp.X - center.X, sp.Y - center.Y
+			local fx = math.clamp(1 - _Z.S.aimMouseSmoothX, 0.02, 1)
+			local fy = math.clamp(1 - _Z.S.aimMouseSmoothY, 0.02, 1)
+			if not mouseMoveToward(dx * fx * _Z.S.aimMouseSens, dy * fy * _Z.S.aimMouseSens) and not mouseMoveWarned then
+				mouseMoveWarned = true
+				toast("Aimbot", "warn", "mousemoverel isn't available here - Mouse aim type can't move your view on this executor")
+			end
+		end
+	else
+		local want = CFrame.new(c.CFrame.Position, pos)
+		if math.abs(_Z.S.aimCamSmoothX - _Z.S.aimCamSmoothY) < 0.01 then
+			if _Z.S.aimCamSmoothX <= 0.01 then
+				c.CFrame = want
+			else
+				local speed = math.max(2, (1.02 - _Z.S.aimCamSmoothX) * 32)
+				c.CFrame = c.CFrame:Lerp(want, 1 - math.exp(-speed * math.min(dt, 0.1)))
+			end
+		else
+			local curPos = c.CFrame.Position
+			local curA, wantA = lookAngles(c.CFrame.LookVector), lookAngles((pos - curPos).Unit)
+			local sx = math.max(2, (1.02 - _Z.S.aimCamSmoothX) * 32)
+			local sy = math.max(2, (1.02 - _Z.S.aimCamSmoothY) * 32)
+			local ax = curA.X + (wantA.X - curA.X) * (1 - math.exp(-sx * math.min(dt, 0.1)))
+			local ay = curA.Y + (wantA.Y - curA.Y) * (1 - math.exp(-sy * math.min(dt, 0.1)))
+			local dir = Vector3.new(math.sin(ax) * math.cos(ay), math.sin(ay), -math.cos(ax) * math.cos(ay))
+			c.CFrame = CFrame.new(curPos, curPos + dir)
+		end
+	end
+end
+_Z.RunService:BindToRenderStep("ZenwareAim", Enum.RenderPriority.Camera.Value + 1, _Z.stepAim)
+
+function  _Z.stepSilent(dt)
+	if killed or not _Z.Auth.ok then _Z.silent.target = nil return end
+	if not _Z.S.saOn or not _Z.silent.holding then _Z.silent.target = nil return end
+	if not _Z.aliveChar(_Z.lp.Character) then _Z.silent.target = nil return end
+	local tgt = _Z.silent.target
+	if tgt then
+		local p = _Z.Players:GetPlayerFromCharacter(tgt)
+		if not _Z.validTarget(p) or not _Z.S.saSticky then tgt = nil end
+	end
+	if not tgt then tgt = _Z.acquireSilent() end
+	_Z.silent.target = tgt
+end
+_Z.RunService:BindToRenderStep("ZenwareSilent", Enum.RenderPriority.Camera.Value + 1, _Z.stepSilent)
+
+
+ _Z.menuShown = false
+-- always tries the fastest path first and falls through automatically; nothing to pick, nothing to misconfigure
+function  _Z.click(m)
+	if type(mouse1press) == "function" and type(mouse1release) == "function" then
+		_Z.trig.pressing = true
+		pcall(mouse1press)
+		task.delay(0.015, function() pcall(mouse1release) _Z.trig.pressing = false end)
+		return true
+	end
+	if type(mouse1click) == "function" then
+		if pcall(mouse1click) then return true end
+	end
+	if _Z.VIM then
+		_Z.trig.pressing = true
+		pcall(function() _Z.VIM:SendMouseButtonEvent(m.X, m.Y, 0, true, game, 1) end)
+		task.delay(0.015, function()
+			pcall(function() _Z.VIM:SendMouseButtonEvent(m.X, m.Y, 0, false, game, 1) end)
+			_Z.trig.pressing = false
+		end)
+		return true
+	end
+	return false
+end
+
+ _Z.HBE = { store = {} }
+function _Z.HBE.parts(ch)
+	local sel = _Z.S.hbePart
+	if sel == "Auto" then sel = _Z.S.trigPart end
+	if sel == "Any Part" then sel = "HumanoidRootPart" end
+	local out = {}
+	for _, d in ipairs(ch:GetChildren()) do if d:IsA("BasePart") and _Z.TRIG.match(sel, d.Name) then out[#out + 1] = d end end
+	return out
+end
+function _Z.HBE.restore(part)
+	local o = _Z.HBE.store[part]
+	if not o then return end
+	_Z.HBE.store[part] = nil
+	if o.box then pcall(function() o.box:Destroy() end) end
+	if part.Parent then pcall(function() part.Size, part.Transparency, part.CanCollide, part.Massless, part.Color = o.size, o.t, o.c, o.m, o.col end) end
+end
+function _Z.HBE.restoreAll() for part in pairs(_Z.HBE.store) do _Z.HBE.restore(part) end end
+function _Z.HBE.step()
+	if killed or not _Z.Auth.ok or not _Z.S.hbeOn then
+		if next(_Z.HBE.store) then _Z.HBE.restoreAll() end
+		return
+	end
+	local want = {}
+	local lr = _Z.localRoot()
+	local sz = Vector3.new(_Z.S.hbeSize, _Z.S.hbeSize, _Z.S.hbeSize)
+	local tint = _Z.col(_Z.S.hbeColor)
+	for _, p in ipairs(_Z.Players:GetPlayers()) do
+		local ch = p.Character
+		if _Z.validTarget(p) and not _Z.isKnocked(ch, _Z.S.knockStates) then
+			local root = ch:FindFirstChild("HumanoidRootPart")
+			if root and (not lr or (root.Position - lr.Position).Magnitude <= _Z.S.hbeDist) then
+				for _, part in ipairs(_Z.HBE.parts(ch)) do
+					want[part] = true
+					local o = _Z.HBE.store[part]
+					if not o then o = { size = part.Size, t = part.Transparency, c = part.CanCollide, m = part.Massless, col = part.Color } _Z.HBE.store[part] = o end
+					if part.Size ~= sz then part.Size = sz end
+					if part.Transparency ~= _Z.S.hbeTransp then part.Transparency = _Z.S.hbeTransp end
+					if part.CanCollide then part.CanCollide = false end
+					if not part.Massless then part.Massless = true end
+					if _Z.S.hbeTint then
+						if part.Color ~= tint then part.Color = tint end
+					elseif part.Color ~= o.col then
+						part.Color = o.col
+					end
+					if _Z.S.hbeOutline then
+						if not o.box then o.box = _Z.new("SelectionBox", { Adornee = part, LineThickness = 0.04, SurfaceTransparency = 1, Color3 = tint }, _Z.gui)
+						elseif o.box.Color3 ~= tint then o.box.Color3 = tint end
+					elseif o.box then
+						o.box:Destroy()
+						o.box = nil
+					end
+				end
+			end
+		end
+	end
+	for part in pairs(_Z.HBE.store) do if not want[part] or not part.Parent then _Z.HBE.restore(part) end end
+end
+_Z.track(_Z.RunService.Heartbeat:Connect(function() _Z.HBE.step() end))
+
+local holdsKnife, trigAllowed
+do
+	holdsKnife = function(ch)
+		if not ch then return false end
+		for _, o in ipairs(ch:GetChildren()) do if o:IsA("Tool") and o.Name:lower():find("knife", 1, true) then return true end end
+		return false
+	end
+	trigAllowed = function(p, model)
+		if _Z.S.trigTeamCheck and p.Team ~= nil and p.Team == _Z.lp.Team then return false end
+		if _Z.S.trigFFCheck and model:FindFirstChildOfClass("ForceField") then return false end
+		if _Z.S.trigDownCheck and _Z.isKnocked(model, true) then return false end
+		if _Z.S.trigKnifeMode == _Z.KN.SKIP and holdsKnife(model) then return false end
+		return true
+	end
+end
+ 
+do
+	local function playerOf(inst)
+		local o = inst
+		while o and o ~= _Z.Workspace do
+			if o:IsA("Model") then
+				local p = _Z.Players:GetPlayerFromCharacter(o)
+				if p then return p, o end
+			end
+			o = o.Parent
+		end
+		return nil
+	end
+	local function trigCast(c, m)
+		local ray = c:ViewportPointToRay(m.X, m.Y)
+		local root = _Z.localRoot()
+		local reach = _Z.S.trigDist + (root and (ray.Origin - root.Position).Magnitude or 0)
+		local dir = ray.Direction * reach
+		local rp = RaycastParams.new()
+		if _Z.S.trigWallCheck then
+			rp.FilterType = Enum.RaycastFilterType.Exclude
+			local ignore = { _Z.lp.Character }
+			rp.FilterDescendantsInstances = ignore
+			for _ = 1, 10 do
+				local res = _Z.Workspace:Raycast(ray.Origin, dir, rp)
+				if not res then return nil end
+				local inst = res.Instance
+				local par = inst.Parent
+				local p, model = playerOf(inst)
+				local isGear = par and (par:IsA("Accessory") or par:IsA("Tool"))
+				if p and not isGear then return p, model, inst, nil, res.Position end
+				if isGear or (inst:IsA("BasePart") and inst.Transparency >= 0.9) then
+					ignore[#ignore + 1] = inst
+					rp.FilterDescendantsInstances = ignore
+				else
+					return nil, nil, nil, inst
+				end
+			end
+			return nil
+		end
+		rp.FilterType = Enum.RaycastFilterType.Include
+		local inc = {}
+		for _, pl in ipairs(_Z.Players:GetPlayers()) do
+			if pl ~= _Z.lp and pl.Character then for _, d in ipairs(pl.Character:GetChildren()) do if d:IsA("BasePart") then inc[#inc + 1] = d end end end
+		end
+		rp.FilterDescendantsInstances = inc
+		local res = _Z.Workspace:Raycast(ray.Origin, dir, rp)
+		if not res then return nil end
+		local p, model = playerOf(res.Instance)
+		if p then return p, model, res.Instance, nil, res.Position end
+		return nil
+	end
+	local function skipReason(p)
+		if _Z.isWhitelisted(p) then return "WHITELISTED" end
+		if _Z.S.ignoreFriends and _Z.friendCache[p.UserId] then return "FRIEND" end
+		if _Z.S.teamCheck and p.Team ~= nil and p.Team == _Z.lp.Team then return "TEAMMATE" end
+		if not _Z.aliveChar(p.Character) then return "DEAD" end
+		if _Z.S.knockCheck and _Z.isKnocked(p.Character, _Z.S.knockStates) then return "KNOCKED" end
+		return nil
+	end
+	local function st(key, text, role) if _Z.TS then _Z.TS.set(key, text, role) end end
+	_Z.stepTrigger = function(dt)
+		if killed or not _Z.Auth.ok then return end
+		if not _Z.S.trigOn then _Z.trig.seenAt = nil st("off", "OFF") return end
+		if _Z.S.trigHold and not _Z.trig.holding then _Z.trig.seenAt = nil st("hold", "HOLD " .. _Z.bindText(_Z.S.trigBind)) return end
+		if not _Z.aliveChar(_Z.lp.Character) then _Z.trig.seenAt = nil st("dead", "DEAD", "bad") return end
+		if _Z.UIS:GetFocusedTextBox() then _Z.trig.seenAt = nil st("typing", "TYPING") return end
+		if _Z.menuShown and _Z.overMain() then _Z.trig.seenAt = nil st("menu", "CURSOR ON MENU") return end
+		if _Z.S.trigKnifeMode == _Z.KN.PAUSE and holdsKnife(_Z.lp.Character) then _Z.trig.seenAt = nil st("knife", "KNIFE", "warn") return end
+		local c, m = _Z.cam(), _Z.UIS:GetMouseLocation()
+		local p, model, part, blockedBy, hitPos = trigCast(c, m)
+		if not p then
+			_Z.trig.seenAt = nil
+			if blockedBy then st("blocked", "BLOCKED", "warn") else st("armed", "ARMED", "accent") end
+			return
+		end
+		local why = skipReason(p)
+		if why then _Z.trig.seenAt = nil st("why" .. why, why, "warn") return end
+		if not trigAllowed(p, model) then _Z.trig.seenAt = nil st("checks", "SKIPPED", "warn") return end
+		if not _Z.TRIG.match(_Z.S.trigPart, part.Name) then _Z.trig.seenAt = nil st("part", "WRONG PART", "warn") return end
+		local root = _Z.localRoot()
+		if root and hitPos and (hitPos - root.Position).Magnitude > _Z.S.trigDist then _Z.trig.seenAt = nil st("range", "OUT OF RANGE", "warn") return end
+		st("fire", "FIRING", "good")
+		local now = os.clock()
+		_Z.trig.seenAt = _Z.trig.seenAt or now
+		if now - _Z.trig.seenAt + dt >= _Z.S.trigDelay / 1000 and now - _Z.trig.last >= _Z.S.trigRate / 1000 then
+			_Z.trig.last = now
+			_Z.click(m)
+		end
+	end
+end
+_Z.RunService:BindToRenderStep("ZenwareTrig", Enum.RenderPriority.Camera.Value + 2, _Z.stepTrigger)
+
+function  _Z.stepLocal()
+	local ch = _Z.lp.Character
+	local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+	if _Z.loc.hum ~= hum then _Z.loc.hum, _Z.loc.ws, _Z.loc.jp, _Z.loc.jh = hum, nil, nil, nil end
+	local wsActive = _Z.S.wsOn and (_Z.S.wsMode == "Toggle" or _Z.loc.wsHold)
+	if wsActive then
+		if not _Z.loc.ws then _Z.loc.ws = hum.WalkSpeed end
+		if hum.WalkSpeed ~= _Z.S.wsValue then hum.WalkSpeed = _Z.S.wsValue end
+	elseif _Z.loc.ws then
+		hum.WalkSpeed = _Z.loc.ws
+		_Z.loc.ws = nil
+	end
+	local jpActive = _Z.S.jpOn and (_Z.S.jpMode == "Toggle" or _Z.loc.jpHold)
+	if jpActive then
+		if hum.UseJumpPower then
+			if not _Z.loc.jp then _Z.loc.jp = hum.JumpPower end
+			if hum.JumpPower ~= _Z.S.jpValue then hum.JumpPower = _Z.S.jpValue end
+		else
+			if not _Z.loc.jh then _Z.loc.jh = hum.JumpHeight end
+			hum.JumpHeight = _Z.S.jpValue ^ 2 / (2 * _Z.Workspace.Gravity)
+		end
+	else
+		if _Z.loc.jp then hum.JumpPower = _Z.loc.jp _Z.loc.jp = nil end
+		if _Z.loc.jh then hum.JumpHeight = _Z.loc.jh _Z.loc.jh = nil end
+	end
+end
+
+----------------------------------------------------------------
+-- Active-features HUD + Anti-AFK
+----------------------------------------------------------------
+ 
+do
+	local hud = _Z.new("Frame", { Position = UDim2.new(0, 16, 0.5, -70), Size = UDim2.new(0, 176, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 0.1, BorderSizePixel = 0, Visible = false }, _Z.gui)
+	_Z.skin(hud, "BackgroundColor3", "top")
+	_Z.corner(hud, 14)
+	_Z.rim(hud, 1.3)
+	_Z.pad(hud, 14, 14, 10, 10)
+	local lbl = _Z.txt(hud, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, RichText = true, TextYAlignment = Enum.TextYAlignment.Top, TextXAlignment = Enum.TextXAlignment.Left, Text = "" })
+	local acc = 0
+	_Z.updateHud = function(dt)
+		hud.Visible = (_Z.S.hud and _Z.Auth.ok and not killed and not _Z.Auth.panicHide) and true or false
+		if not hud.Visible then return end
+		acc += dt
+		if acc < 0.2 then return end
+		acc = 0
+		local P = _Z.Skin.cur
+		local lines = { '<font color="' .. _Z.hex(P.accent2) .. '"><b>AUXILA</b></font>' }
+		local function add(name, on, extra) lines[#lines + 1] = string.format('<font color="%s">*</font>  %s%s', on and _Z.hex(P.good) or _Z.hex(P.line), name, extra or "") end
+		add("Aimlock", _Z.S.aimEnabled and ((_Z.S.aimMode == "Toggle" and _Z.aim.locked) or (_Z.S.aimMode == "Hold" and _Z.aim.holding)))
+		add("Silent Aim", _Z.S.saOn and _Z.silent.holding)
+		add("Triggerbot", _Z.S.trigOn and (not _Z.S.trigHold or _Z.trig.holding))
+		add("HBE", _Z.S.hbeOn)
+		add("ESP", _Z.S.espOn)
+		local wsOn = _Z.S.wsOn and (_Z.S.wsMode == "Toggle" or _Z.loc.wsHold)
+		add("Walkspeed", wsOn, wsOn and ("  " .. _Z.S.wsValue) or "")
+		local jpOn = _Z.S.jpOn and (_Z.S.jpMode == "Toggle" or _Z.loc.jpHold)
+		add("Jump", jpOn, jpOn and ("  " .. _Z.S.jpValue) or "")
+		lbl.Text = table.concat(lines, "\n")
+	end
+	local VU
+	pcall(function() VU = game:GetService("VirtualUser") end)
+	_Z.track(_Z.lp.Idled:Connect(function()
+		if _Z.S.afkOn and VU then pcall(function() VU:CaptureController() VU:ClickButton2(Vector2.new(0, 0)) end) end
+	end))
+end
+
+_Z.Auth.panicHide = false -- always false now; kept because the ESP/FOV/HUD code below still checks it
+----------------------------------------------------------------
+-- Rage: Fly, Orbit, Bullet TP
+----------------------------------------------------------------
+_Z.Rage = { flyHold = false, orbitHold = false, orbitTarget = nil, orbitAng = 0, bv = nil, bg = nil, hum = nil, autoRot = nil, btpBusy = false }
+function _Z.Rage.flyOff()
+	local R = _Z.Rage
+	if R.bv then pcall(function() R.bv:Destroy() end) R.bv = nil end
+	if R.bg then pcall(function() R.bg:Destroy() end) R.bg = nil end
+	if R.hum and R.autoRot ~= nil then pcall(function() R.hum.AutoRotate = R.autoRot end) end
+	R.hum, R.autoRot = nil, nil
+end
+function _Z.Rage.step(dt)
+	if killed or not _Z.Auth.ok then return end
+	local R, S = _Z.Rage, _Z.S
+	local ch = _Z.lp.Character
+	local root = ch and ch:FindFirstChild("HumanoidRootPart")
+	local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+	if not (root and hum and hum.Health > 0) then R.flyOff() R.orbitTarget = nil return end
+	local c = _Z.cam()
+	local orbitActive = S.orbitOn and (S.orbitMode == "Toggle" or R.orbitHold)
+	local flyActive = S.flyOn and (S.flyMode == "Toggle" or R.flyHold) and not orbitActive
+	if flyActive then
+		if not R.bv or R.bv.Parent ~= root then
+			R.flyOff()
+			R.bv = Instance.new("BodyVelocity")
+			R.bv.MaxForce, R.bv.Velocity = Vector3.new(1e9, 1e9, 1e9), Vector3.zero
+			R.bv.Parent = root
+			R.bg = Instance.new("BodyGyro")
+			R.bg.MaxTorque, R.bg.P, R.bg.CFrame = Vector3.new(1e9, 1e9, 1e9), 9e4, c.CFrame
+			R.bg.Parent = root
+			R.hum, R.autoRot = hum, hum.AutoRotate
+			hum.AutoRotate = false
+		end
+		local UIS, cf, mv = _Z.UIS, c.CFrame, Vector3.zero
+		if not UIS:GetFocusedTextBox() then
+			if UIS:IsKeyDown(Enum.KeyCode.W) then mv += cf.LookVector end
+			if UIS:IsKeyDown(Enum.KeyCode.S) then mv -= cf.LookVector end
+			if UIS:IsKeyDown(Enum.KeyCode.D) then mv += cf.RightVector end
+			if UIS:IsKeyDown(Enum.KeyCode.A) then mv -= cf.RightVector end
+			if UIS:IsKeyDown(Enum.KeyCode.Space) then mv += Vector3.yAxis end
+			if UIS:IsKeyDown(Enum.KeyCode.LeftShift) or UIS:IsKeyDown(Enum.KeyCode.LeftControl) then mv -= Vector3.yAxis end
+		end
+		R.bv.Velocity = (mv.Magnitude > 0.01) and (mv.Unit * S.flySpeed) or Vector3.zero
+		R.bg.CFrame = cf
+	else
+		R.flyOff()
+	end
+	if orbitActive then
+		local tgt = R.orbitTarget
+		local p = tgt and _Z.Players:GetPlayerFromCharacter(tgt)
+		if not (tgt and _Z.validTarget(p)) then
+			R.orbitTarget = _Z.acquireFor("orbitDist", "orbitFovOnly", "orbitPart")
+			tgt = R.orbitTarget
+		end
+		if tgt then
+			local part = _Z.partFor(tgt, S.orbitPart, _Z.UIS:GetMouseLocation())
+			if part then
+				-- irregular motion so a tracking aimlock (or a person eyeballing it) has a much harder time
+				-- predicting where you'll be next: the direction flips at random short intervals and the
+				-- radius/height wobble on top of the base circle instead of being a perfect, steady loop.
+				R.orbitDir = R.orbitDir or 1
+				if not R.orbitFlipAt or os.clock() >= R.orbitFlipAt then
+					R.orbitDir = (math.random() < 0.5) and 1 or -1
+					R.orbitFlipAt = os.clock() + 0.35 + math.random() * 0.75
+				end
+				R.orbitAng = (R.orbitAng + S.orbitSpeed * dt * R.orbitDir) % (math.pi * 2)
+				local t = os.clock()
+				local radius = S.orbitRadius + math.sin(t * 9) * (S.orbitRadius * 0.22)
+				local height = S.orbitHeight + math.sin(t * 13 + 1.7) * 1.4
+				local center = part.Position
+				local pos = center + Vector3.new(math.cos(R.orbitAng) * radius, height, math.sin(R.orbitAng) * radius)
+				root.CFrame = CFrame.new(pos, center)
+				root.AssemblyLinearVelocity = Vector3.zero
+				root.AssemblyAngularVelocity = Vector3.zero
+			end
+		end
+	else
+		R.orbitTarget = nil
+		R.orbitFlipAt = nil
+	end
+end
+table.insert(_Z.Hooks.list, _Z.Rage.step)
+-- Bullet TP now pulls the TARGET to you instead of moving you to the target, and has no distance
+-- gate: it looks for the closest valid enemy on screen in any range, same as the other Rage tools
+-- but without the *Dist setting. It is still client-side only: it moves the target's HumanoidRootPart
+-- for one short window so a local/clientside hit check lands, then restores them; it cannot force a
+-- hit the server itself resolves.
+function _Z.Rage.bullet()
+	local R, S = _Z.Rage, _Z.S
+	if killed or not _Z.Auth.ok or not S.btpOn or R.btpBusy then return end
+	local ch = _Z.lp.Character
+	local root = ch and ch:FindFirstChild("HumanoidRootPart")
+	if not (root and _Z.aliveChar(ch)) then return end
+	local tgtChar = _Z.acquireAny(S.btpFovOnly, S.btpPart)
+	if not tgtChar then return end
+	local tRoot = tgtChar:FindFirstChild("HumanoidRootPart")
+	if not tRoot then return end
+	R.btpBusy = true
+	task.spawn(function()
+		local saved = tRoot.CFrame
+		local savedVel = tRoot.AssemblyLinearVelocity
+		local pos = root.Position + root.CFrame.LookVector * S.btpOffset
+		tRoot.CFrame = CFrame.new(pos, root.Position)
+		tRoot.AssemblyLinearVelocity = Vector3.zero
+		task.wait(S.btpTime / 1000)
+		if tRoot.Parent then
+			tRoot.CFrame = saved
+			tRoot.AssemblyLinearVelocity = savedVel
+		end
+		R.btpBusy = false
+	end)
+end
+
+----------------------------------------------------------------
+-- Menu open / close, drag, scroll, input
+----------------------------------------------------------------
+local posX, posY, tgtX, tgtY = 0, 0, 0, 0
+_Z.tgtXY = function(x, y) tgtX, tgtY = x, y end
+ _Z.menuTok = 0
+showMenu = function(show)
+	_Z.menuShown = show
+	_Z.menuTok += 1
+	local tok = _Z.menuTok
+	local k = _Z.fitK()
+	if show then
+		_Z.tw(_Z.pillScale, { Scale = 0 }, 0.18, ES.Back, ED.In)
+		task.delay(0.19, function() if _Z.menuTok == tok then _Z.pill.Visible = false end end)
+		_Z.main.Visible = true
+		_Z.openScale.Scale = k * 0.76
+		_Z.main.GroupTransparency = 1
+		_Z.main.Position = UDim2.new(0.5, 0, 0.5, 46)
+		_Z.tw(_Z.openScale, { Scale = k }, 0.62, ES.Back)
+		_Z.tw(_Z.main, { GroupTransparency = 0, Position = UDim2.new(0.5, 0, 0.5, 0) }, 0.46, ES.Quint)
+		local pgx = _Z.pages[_Z.currentTab]
+		if pgx then
+			pgx.group.GroupTransparency = 1
+			pgx.group.Position = UDim2.new(0, 0, 0, 24)
+			task.delay(0.2, function() if pgx.group.Parent then _Z.tw(pgx.group, { GroupTransparency = 0, Position = UDim2.new() }, 0.42) end end)
+		end
+	else
+		_Z.closeModal()
+		_Z.tw(_Z.openScale, { Scale = k * 1.03 }, 0.07, ES.Quad)
+		task.delay(0.07, function()
+			if _Z.menuTok ~= tok then return end
+			_Z.tw(_Z.openScale, { Scale = k * 0.78 }, 0.3, ES.Back, ED.In)
+			_Z.tw(_Z.main, { GroupTransparency = 1, Position = UDim2.new(0.5, 0, 0.5, 34) }, 0.3, ES.Quad, ED.In)
+		end)
+		task.delay(0.4, function()
+			if _Z.menuTok ~= tok then return end
+			_Z.main.Visible = false
+			_Z.pill.Visible = true
+			_Z.pillScale.Scale = 0
+			_Z.tw(_Z.pillScale, { Scale = 1 }, 0.4, ES.Back)
+		end)
+	end
+end
+_Z.track(_Z.closeBtn.MouseButton1Click:Connect(function() if _Z.Auth.ok then _Z.sfx("click") showMenu(false) end end))
+_Z.track(_Z.pill.MouseButton1Click:Connect(function()
+	if not _Z.Auth.ok then if _Z.Auth.reopenKey then _Z.Auth.reopenKey() end return end
+	if not _Z.menuShown then showMenu(true) end
+end))
+
+ _Z.drag = nil
+_Z.track(_Z.header.InputBegan:Connect(function(i)
+	if _Z.S.lockUi or not _Z.Auth.ok then return end
+	if i.UserInputType == Enum.UserInputType.MouseButton1 then
+		local m = _Z.UIS:GetMouseLocation()
+		_Z.drag = { mx = m.X, my = m.Y, x0 = tgtX, y0 = tgtY }
+	end
+end))
+_Z.track(_Z.UIS.InputChanged:Connect(function(i)
+	if i.UserInputType ~= Enum.UserInputType.MouseWheel or not _Z.menuShown or _Z.modal.open or not _Z.overMain() then return end
+	local pgs = _Z.pages[_Z.currentTab]
+	if pgs then pgs.target = pgs.target - i.Position.Z * 90 end
+end))
+_Z.track(_Z.UIS.InputBegan:Connect(function(i, gp)
+	if killed then return end
+	local s = _Z.serialize(i)
+	if not _Z.Auth.ok then return end
+	if _Z.listening then
+		if i.KeyCode == Enum.KeyCode.Escape then
+			_Z.listening.show()
+		else
+			if not s then return end
+			_Z.S[_Z.listening.key] = s
+			_Z.listening.show()
+		end
+		_Z.listening = nil
+		return
+	end
+	if not s then return end
+	if s == _Z.S.menuBind and not _Z.UIS:GetFocusedTextBox() then showMenu(not _Z.menuShown) return end
+	-- keyboard binds ignore gameProcessed on purpose: many games sink keys through ContextActionService, which made
+	-- binds randomly stop responding. Mouse-button binds still respect it, and never fire from clicks on our own menu.
+	if _Z.UIS:GetFocusedTextBox() then return end
+	local isMouse = i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.MouseButton2 or i.UserInputType == Enum.UserInputType.MouseButton3
+	if isMouse and (gp or (_Z.menuShown and _Z.overMain())) then return end
+	if i.UserInputType == Enum.UserInputType.MouseButton1 and not gp and _Z.S.saOn and _Z.silent.holding and _Z.silent.target and _Z.S.saSpoofMouse and _Z.VIM then
+		local part = _Z.partFor(_Z.silent.target, _Z.S.saPart, _Z.UIS:GetMouseLocation())
+		if part and _Z.rollHit("saHitChance") then
+			local cc = _Z.cam()
+			local sp, on = cc:WorldToViewportPoint(part.Position)
+			if on and sp.Z > 0 then
+				local cur = _Z.UIS:GetMouseLocation()
+				local pt = _Z.S.saFovConstrain and _Z.fovClampPoint(Vector2.new(sp.X, sp.Y), cur, _Z.S.saFovRadius) or Vector2.new(sp.X, sp.Y)
+				pcall(function() _Z.VIM:SendMouseMoveEvent(pt.X, pt.Y, game) end)
+				task.delay(0.03, function() pcall(function() _Z.VIM:SendMouseMoveEvent(cur.X, cur.Y, game) end) end)
+			end
+		end
+	end
+	if i.KeyCode == Enum.KeyCode.LeftBracket then _Z.S.fovRadius = math.clamp(_Z.S.fovRadius - 10, 20, 600) refreshAll()
+	elseif i.KeyCode == Enum.KeyCode.RightBracket then _Z.S.fovRadius = math.clamp(_Z.S.fovRadius + 10, 20, 600) refreshAll() end
+	if s == _Z.S.espBind then _Z.S.espOn = not _Z.S.espOn refreshAll() flag("ESP", _Z.S.espOn) end
+	if s == _Z.S.aimBind and _Z.S.aimEnabled then
+		if _Z.S.aimMode == "Hold" then
+			_Z.aim.holding = true
+		elseif _Z.aim.locked then
+			_Z.aim.locked, _Z.aim.target = false, nil
+			flag("Aimlock", false)
+		elseif _Z.aliveChar(_Z.lp.Character) then
+			_Z.aim.target = _Z.acquire()
+			_Z.aim.hit = nil
+			_Z.aim.locked = _Z.aim.target ~= nil
+			if _Z.aim.locked then flag("Aimlock", true) else toast("Aimlock", "warn", "No target found") end
+		end
+	end
+	if s == _Z.S.saBind and _Z.S.saOn then _Z.silent.holding = true end
+	if s == _Z.S.trigBind then
+		if _Z.S.trigHold then _Z.trig.holding = true else _Z.S.trigOn = not _Z.S.trigOn refreshAll() flag("Triggerbot", _Z.S.trigOn) end
+	end
+	if s == _Z.S.wsBind then
+		if _Z.S.wsMode == "Hold" then _Z.loc.wsHold = true else _Z.S.wsOn = not _Z.S.wsOn refreshAll() flag("Walkspeed", _Z.S.wsOn) end
+	end
+	if s == _Z.S.jpBind then
+		if _Z.S.jpMode == "Hold" then _Z.loc.jpHold = true else _Z.S.jpOn = not _Z.S.jpOn refreshAll() flag("Jump Changer", _Z.S.jpOn) end
+	end
+	if s == _Z.S.flyBind then
+		if _Z.S.flyMode == "Hold" then _Z.Rage.flyHold = true else _Z.S.flyOn = not _Z.S.flyOn refreshAll() flag("Fly", _Z.S.flyOn) end
+	end
+	if s == _Z.S.orbitBind then
+		if _Z.S.orbitMode == "Hold" then _Z.Rage.orbitHold = true else _Z.S.orbitOn = not _Z.S.orbitOn refreshAll() flag("Orbit", _Z.S.orbitOn) end
+	end
+	if s == _Z.S.btpBind then _Z.S.btpOn = not _Z.S.btpOn refreshAll() flag("Bullet TP", _Z.S.btpOn) end
+	if i.UserInputType == Enum.UserInputType.MouseButton1 then _Z.Rage.bullet() end
+end))
+_Z.track(_Z.UIS.InputEnded:Connect(function(i)
+	local s = _Z.serialize(i)
+	if s and s == _Z.S.aimBind then _Z.aim.holding = false if _Z.S.aimMode == "Hold" then _Z.aim.target = nil end end
+	if s and s == _Z.S.saBind then _Z.silent.holding = false _Z.silent.target = nil end
+	if s and s == _Z.S.trigBind then _Z.trig.holding = false end
+	if s and s == _Z.S.wsBind then _Z.loc.wsHold = false end
+	if s and s == _Z.S.jpBind then _Z.loc.jpHold = false end
+	if s and s == _Z.S.flyBind then _Z.Rage.flyHold = false end
+	if s and s == _Z.S.orbitBind then _Z.Rage.orbitHold = false end
+	if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+		_Z.drag = nil
+		_Z.activeDrag = nil
+	end
+end))
+_Z.track(_Z.UIS.WindowFocusReleased:Connect(function()
+	_Z.aim.holding, _Z.trig.holding, _Z.drag, _Z.activeDrag = false, false, nil, nil
+	_Z.loc.wsHold, _Z.loc.jpHold = false, false
+	_Z.Rage.flyHold, _Z.Rage.orbitHold = false, false
+end))
+_Z.track(_Z.Players.PlayerAdded:Connect(function(p) _Z.queryFriend(p) rebuildPlayers() end))
+_Z.track(_Z.Players.PlayerRemoving:Connect(function(p) _Z.ESP.remove(p) rebuildPlayers() end))
+for _, p in ipairs(_Z.Players:GetPlayers()) do _Z.queryFriend(p) end
+
+local fpsAcc, fpsN = 0, 0
+_Z.track(_Z.RunService.RenderStepped:Connect(function(dt)
+	if killed then return end
+	fpsAcc += dt
+	fpsN += 1
+	if fpsAcc >= 0.5 then
+		local ping = 0
+		pcall(function() ping = math.floor(_Z.Stats.Network.ServerStatsItem["Data Ping"]:GetValue() + 0.5) end)
+		_Z.perfLabel.Text = math.floor(fpsN / fpsAcc + 0.5) .. " FPS - " .. ping .. " ms"
+		fpsAcc, fpsN = 0, 0
+	end
+	local t = os.clock()
+	_Z.bgGrad.Rotation = 120 + math.sin(t * 0.35) * 14
+	if _Z.drag and not _Z.S.lockUi then
+		local m = _Z.UIS:GetMouseLocation()
+		tgtX, tgtY = _Z.drag.x0 + (m.X - _Z.drag.mx), _Z.drag.y0 + (m.Y - _Z.drag.my)
+	end
+	local sdt = math.min(dt, 0.1)
+	local a = 1 - math.exp(-16 * sdt)
+	posX, posY = posX + (tgtX - posX) * a, posY + (tgtY - posY) * a
+	_Z.shell.Position = UDim2.new(0.5, posX, 0.5, posY)
+	local pgs = _Z.pages[_Z.currentTab]
+	if pgs and math.abs(pgs.target - pgs.scroll.CanvasPosition.Y) > 0.2 then
+		local cur = pgs.scroll.CanvasPosition.Y
+		local nxt = cur + (pgs.target - cur) * (1 - math.exp(-14 * sdt))
+		pgs.scroll.CanvasPosition = Vector2.new(0, nxt)
+		if math.abs(pgs.scroll.CanvasPosition.Y - nxt) > 0.5 then pgs.target = pgs.scroll.CanvasPosition.Y end
+	end
+	if _Z.activeDrag then _Z.activeDrag() end
+	for _, f in ipairs(_Z.Hooks.list) do f(sdt) end
+	if _Z.Hooks.picker then _Z.Hooks.picker(sdt) end
+	if _Z.Hooks.key then _Z.Hooks.key(sdt) end
+	_Z.Skin.step()
+	local m = _Z.UIS:GetMouseLocation()
+	local fc = fovColor()
+	local spinAng = (os.clock() * 220) % 360
+	local showFov = _Z.S.fovOn and _Z.Auth.ok and not _Z.Auth.panicHide
+	local showSfov = _Z.S.saOn and _Z.silent.holding and _Z.Auth.ok and not _Z.Auth.panicHide
+	local sfc = _Z.Skin.cur.bad
+	if fovDraw then
+		pcall(function()
+			fovDraw.Visible = showFov
+			if showFov then fovDraw.Color, fovDraw.Position, fovDraw.Radius = fc, m, _Z.S.fovRadius end
+			fovSpinDraw.Visible = showFov and _Z.S.fovSpin
+			if showFov and _Z.S.fovSpin then
+				local rad = math.rad(spinAng)
+				fovSpinDraw.Color, fovSpinDraw.From, fovSpinDraw.To = fc, m, m + Vector2.new(math.cos(rad), math.sin(rad)) * _Z.S.fovRadius
+			end
+			sfovDraw.Visible = showSfov
+			if showSfov then sfovDraw.Color, sfovDraw.Position, sfovDraw.Radius = sfc, m, _Z.S.saFovRadius end
+			sfovSpinDraw.Visible = showSfov and _Z.S.saFovSpin
+			if showSfov and _Z.S.saFovSpin then
+				local rad = math.rad(-spinAng)
+				sfovSpinDraw.Color, sfovSpinDraw.From, sfovSpinDraw.To = sfc, m, m + Vector2.new(math.cos(rad), math.sin(rad)) * _Z.S.saFovRadius
+			end
+		end)
+	end
+	if fovFrame then
+		fovFrame.Visible = showFov
+		if showFov then
+			fovStroke.Color = fc
+			fovFrame.Size = UDim2.new(0, _Z.S.fovRadius * 2, 0, _Z.S.fovRadius * 2)
+			fovFrame.Position = UDim2.new(0, m.X, 0, m.Y)
+			fovStrokeGrad.Rotation = _Z.S.fovSpin and spinAng or 0
+		end
+		sfovFrame.Visible = showSfov
+		if showSfov then
+			sfovStroke.Color = sfc
+			sfovFrame.Size = UDim2.new(0, _Z.S.saFovRadius * 2, 0, _Z.S.saFovRadius * 2)
+			sfovFrame.Position = UDim2.new(0, m.X, 0, m.Y)
+			sfovStrokeGrad.Rotation = _Z.S.saFovSpin and -spinAng or 0
+		end
+	end
+	_Z.updateHud(dt)
+	if _Z.Auth.ok then
+		_Z.updateEsp()
+		_Z.stepLocal()
+	end
+end))
+
+----------------------------------------------------------------
+-- Unload - removes everything; nothing was ever auto-saved
+----------------------------------------------------------------
+unload = function()
+	if killed then return end
+	_Z.S.wsOn, _Z.S.jpOn = false, false
+	pcall(_Z.stepLocal)
+	pcall(function() _Z.HBE.restoreAll() end)
+	pcall(function() _Z.Rage.flyOff() end)
+	if _Z.trig.pressing and type(mouse1release) == "function" then pcall(mouse1release) end
+	killed = true
+	pcall(function() _Z.RunService:UnbindFromRenderStep("ZenwareAim") end)
+	pcall(function() _Z.RunService:UnbindFromRenderStep("ZenwareTrig") end)
+	for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+	table.clear(conns)
+	for p in pairs(_Z.ESP.ents) do _Z.ESP.remove(p) end
+	if fovDraw then pcall(function() fovDraw.Visible = false fovDraw:Remove() end) end
+	if fovSpinDraw then pcall(function() fovSpinDraw.Visible = false fovSpinDraw:Remove() end) end
+	if sfovDraw then pcall(function() sfovDraw.Visible = false sfovDraw:Remove() end) end
+	if sfovSpinDraw then pcall(function() sfovSpinDraw.Visible = false sfovSpinDraw:Remove() end) end
+	if _Z.Snd.base then pcall(function() _Z.Snd.base:Destroy() end) end
+	pcall(function()
+		_Z.pill.Visible = false
+		if _Z.main.Visible then
+			_Z.tw(_Z.openScale, { Scale = _Z.openScale.Scale * 1.03 }, 0.07, ES.Quad)
+			task.delay(0.07, function()
+				_Z.tw(_Z.openScale, { Scale = _Z.openScale.Scale * 0.78 }, 0.3, ES.Back, ED.In)
+				_Z.tw(_Z.main, { GroupTransparency = 1, Position = UDim2.new(0.5, 0, 0.5, 34) }, 0.3, ES.Quad, ED.In)
+			end)
+		end
+	end)
+	task.delay(0.5, function() pcall(function() _Z.gui:Destroy() end) end)
+	if _Z.env.ZenwareUnload == unload then _Z.env.ZenwareUnload = nil end
+end
+_Z.env.ZenwareUnload = unload
+
+----------------------------------------------------------------
+-- Startup: no login/key step anymore - straight into the (skeleton-style) loader, then the menu
+----------------------------------------------------------------
+function  _Z.startKeySystem()
+	local FULL = UDim2.new(1, 0, 1, 0)
+	local dn = (_Z.lp.DisplayName ~= "" and _Z.lp.DisplayName) or _Z.lp.Name
+
+	local function L(parent, props, color)
+		props.BackgroundTransparency = 1
+		props.Font = props.Font or FM
+		props.TextSize = props.TextSize or 12
+		props.TextColor3 = color or _Z.Skin.cur.text
+		return _Z.new("TextLabel", props, parent)
+	end
+	-- a pulsing grey bar standing in for content that's still loading, instead of leaving blank space
+	local function skeletonBar(parent, w, h, pos)
+		local b = _Z.new("Frame", { Size = UDim2.new(0, w, 0, h), Position = pos, BorderSizePixel = 0 }, parent)
+		_Z.skin(b, "BackgroundColor3", "ctrl")
+		_Z.corner(b, h / 2)
+		return b
+	end
+
+	-- no login step anymore: straight into a short, flat, theme-colored loading screen (no fetched
+	-- image - the logo is always the plain letter badge), then into the menu
+	local function runLoader()
+		local ov = _Z.new("Frame", { Size = FULL, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 200, Active = true }, _Z.gui)
+		_Z.skin(ov, "BackgroundColor3", "a")
+		local glow = _Z.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -46), Size = UDim2.new(0, 320, 0, 320),
+			BackgroundTransparency = 0.9, ZIndex = 200 }, ov)
+		_Z.corner(glow, 160)
+		_Z.skin(glow, "BackgroundColor3", "accent")
+
+		local box = _Z.new("CanvasGroup", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), Size = UDim2.new(0, 400, 0, 300),
+			BackgroundTransparency = 1, GroupTransparency = 1, ZIndex = 201 }, ov)
+		local bsc = _Z.new("UIScale", { Scale = 0.9 }, box)
+
+		local ringHolder = _Z.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.new(0, 104, 0, 104), BackgroundTransparency = 1 }, box)
+		local lsc = _Z.new("UIScale", { Scale = 1 }, ringHolder)
+		local ring = _Z.new("Frame", { Size = FULL, BackgroundTransparency = 1 }, ringHolder)
+		_Z.corner(ring, 52)
+		local rs = _Z.new("UIStroke", { Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, ring)
+		_Z.skin(rs, "Color", "accent")
+		local rg = _Z.new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.6, 0.9), NumberSequenceKeypoint.new(1, 0) }) }, rs)
+		_Z.logoBadge(ringHolder, 84, UDim2.new(0.5, 0, 0.5, 0), Vector2.new(0.5, 0.5))
+
+		L(box, { Size = UDim2.new(1, 0, 0, 30), Position = UDim2.new(0, 0, 0, 124), Text = "AUXILA", TextSize = 24, Font = FB })
+		local stage = L(box, { Size = UDim2.new(0, 240, 0, 16), Position = UDim2.new(0.5, -170, 0, 178), Text = "Starting", TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left }, _Z.Skin.cur.muted)
+		local pct = L(box, { Size = UDim2.new(0, 100, 0, 16), Position = UDim2.new(0.5, 70, 0, 178), Text = "0%", TextSize = 12, Font = FB, TextXAlignment = Enum.TextXAlignment.Right })
+		local track = _Z.new("Frame", { Position = UDim2.new(0.5, -170, 0, 202), Size = UDim2.new(0, 340, 0, 4), BorderSizePixel = 0 }, box)
+		_Z.skin(track, "BackgroundColor3", "ctrl")
+		_Z.corner(track, 2)
+		local fill = _Z.new("Frame", { Size = UDim2.new(0, 0, 1, 0), BorderSizePixel = 0, ClipsDescendants = true }, track)
+		_Z.skin(fill, "BackgroundColor3", "accent")
+		_Z.corner(fill, 2)
+		local fillGlow = _Z.new("UIStroke", { Thickness = 1, Transparency = 0.4, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, fill)
+		_Z.skin(fillGlow, "Color", "accent2")
+
+		-- skeleton placeholders: stand in for the pages/cards the menu is about to build, so the "Building
+		-- interface" stage shows something taking shape instead of a static ring + bar with nothing else moving
+		local skelRow = _Z.new("Frame", { Size = UDim2.new(0, 340, 0, 46), Position = UDim2.new(0.5, -170, 0, 222), BackgroundTransparency = 1, Visible = false }, box)
+		local skelA = skeletonBar(skelRow, 160, 14, UDim2.new(0, 0, 0, 0))
+		local skelB = skeletonBar(skelRow, 110, 14, UDim2.new(0, 0, 0, 20))
+		local skelC = skeletonBar(skelRow, 340, 10, UDim2.new(0, 0, 1, -10))
+		local ownerTag = L(box, { Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0, 232), Text = _Z.isOwner and "OWNER" or "", TextSize = 11, Font = FB, TextTransparency = 1 }, _Z.Skin.cur.accent2)
+
+		local target, shown = 0, 0
+		task.spawn(function()
+			while ov.Parent and not killed do
+				local dt = _Z.RunService.RenderStepped:Wait()
+				shown = shown + (target - shown) * (1 - math.exp(-5 * math.min(dt, 0.1)))
+				if math.abs(target - shown) < 0.0008 then shown = target end
+				fill.Size = UDim2.new(shown, 0, 1, 0)
+				pct.Text = string.format("%d%%", math.floor(shown * 100 + 0.5))
+				local t = os.clock()
+				rg.Rotation = (t * 160) % 360
+				lsc.Scale = 1 + math.sin(t * 2.2) * 0.03
+				glow.BackgroundTransparency = 0.88 + math.sin(t * 1.6) * 0.03
+				if skelRow.Visible then
+					local pulse = 0.35 + math.sin(t * 5) * 0.25
+					for _, b in ipairs({ skelA, skelB, skelC }) do b.BackgroundTransparency = pulse end
+				end
+			end
+		end)
+		local function setStage(txt)
+			task.spawn(function()
+				_Z.tw(stage, { TextTransparency = 1 }, 0.12)
+				task.wait(0.12)
+				stage.Text = txt
+				_Z.tw(stage, { TextTransparency = 0 }, 0.2)
+			end)
+		end
+
+		_Z.RunService.RenderStepped:Wait()
+		_Z.tw(ov, { BackgroundTransparency = 0 }, 0.4)
+		_Z.tw(box, { GroupTransparency = 0 }, 0.5)
+		_Z.tw(bsc, { Scale = 1 }, 0.6, ES.Back)
+		task.wait(0.35)
+
+		local stages = { { "Loading modules", 0.55 }, { "Building interface", 0.9 } }
+		for i, st in ipairs(stages) do
+			if killed then return end
+			setStage(st[1])
+			target = st[2]
+			if st[1] == "Building interface" then
+				skelRow.Visible = true
+				_Z.tw(skelRow, { Position = UDim2.new(0.5, -170, 0, 222) }, 0.01)
+			end
+			task.wait(0.5)
+		end
+		if killed then return end
+		target = 1
+		setStage("Ready")
+		skelRow.Visible = false
+		task.wait(0.45)
+		if killed then return end
+		stage.Text = "Welcome, " .. dn
+		if _Z.isOwner then _Z.tw(ownerTag, { TextTransparency = 0 }, 0.4) end
+		task.wait(0.55)
+		if killed then return end
+		_Z.Auth.ok = true
+		showMenu(true)
+		toast("Welcome, " .. dn, "on", _Z.isOwner and "Owner access" or "Signed in")
+		_Z.tw(box, { GroupTransparency = 1 }, 0.45, ES.Quad, ED.In)
+		_Z.tw(bsc, { Scale = 1.14 }, 0.5, ES.Quint)
+		task.wait(0.2)
+		_Z.tw(ov, { BackgroundTransparency = 1 }, 0.5)
+		task.wait(0.55)
+		pcall(function() ov:Destroy() end)
+	end
+
+	task.spawn(runLoader)
+end
+
+----------------------------------------------------------------
+-- Boot
+----------------------------------------------------------------
+refreshAll()
+applyLayout()
+_Z.Skin.set(true)
+setTab("Aim", true)
+_Z.Snd.load()
+_Z.startKeySystem()
